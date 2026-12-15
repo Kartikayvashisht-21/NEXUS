@@ -11,12 +11,12 @@ This file is the current project snapshot. Update it when work changes a phase, 
 | Reviewed revision | `4db56b102` on branch `main` |
 | Repository package version | `2026.12.3` |
 | Phase | Phase 1, Functional assistant in Codespaces |
-| Status | In progress. Published-runtime and provider research is verified; runtime installation, Gateway startup, and a live model turn remain unperformed. The six Phase 0 documents are present but untracked and uncommitted in this checkout. |
-| Runtime validation | Environment versions reported by the initial check: Node `v24.22.2`, npm `11.19.1`, pnpm `12.15.0`. Node meets OpenClaw's documented Node 24 floor. No OpenClaw command or Gateway smoke test has run. |
+| Status | In progress. Published-runtime and provider research is verified; runtime installation, Gateway startup, and a live model turn remain unperformed. The six Phase 0 documents are tracked and committed in `2e0fa2024`. |
+| Runtime validation | Node `v24.22.2`, npm `11.19.1`, and pnpm `12.15.0` are installed; Node meets OpenClaw's documented Node 24 floor. No OpenClaw command or Gateway smoke test has run. The published-runtime install was not executed. |
 | Hosting | Not selected. Codespaces functional testing is the next runtime milestone. |
 | Provider configuration | Not established for NEXUS. Groq lists `openai/gpt-oss-120b` as a production model (131,072-token context; 65,536 max output), priced at $0.33/M input and $0.71/M output tokens. No free tier is listed. OpenClaw documents the model as `groq/openai/gpt-oss-120b`, using its official `@openclaw/groq-provider` plugin and `GROQ_API_KEY`. No key is configured and no request has been made. |
 | Optional fallback | OpenClaw's provider docs list `google/gemini-3.8-flash` as stable. Google AI Studio advertises a free tier for limited models, but says free-tier content may be used to improve its products. The exact model's available tier and quota must be checked in the account before enabling it. Gemini is not configured or tested. Avoid the OpenClaw-documented `google/gemini-4-argon` default: Google's current model page says it is deprecated effective 2026-12-15 and requests route to Gemini 4 Carbon rates. |
-| Published runtime | npm registry reports `openclaw@2026.12.11` as latest on 2026-12-15, with 359,800,394 bytes unpacked and Node engine `>=24.16.0 <25 || >=26.1.0`. The checkout is `2026.12.3`. The documented npm global install is the supported prebuilt route and avoids a monorepo build. Installation status was not checked and no install command was run. |
+| Published runtime | npm registry reports `openclaw@2026.12.11` as latest on 2026-12-15, with 359,800,394 bytes unpacked and Node engine `>=24.16.0 <25 || >=26.1.0`. The checkout is `2026.12.3`. The documented npm global install is the supported prebuilt route and avoids a monorepo build. `openclaw` was not on PATH; the install request was denied and was not retried. |
 | Gateway security | Gateway status was not checked and no Gateway was initialized by this task. Keep it authenticated and on a private Codespaces-forwarded route; do not make a public port. Verify authorization rejection before any real use. |
 | Credentials | No provider or Gateway credentials have been supplied or written. Add provider keys as Codespaces secrets (`GROQ_API_KEY` and, only if selected, `GEMINI_API_KEY`); do not paste them into chat, terminal history, or tracked files. |
 | Android branding | Not started. Reuse the existing OpenClaw Android application in a later phase. |
@@ -29,8 +29,8 @@ This file is the current project snapshot. Update it when work changes a phase, 
 - The repository includes Android-specific contributor guidance. Preserve it and all existing upstream `AGENTS.md` files.
 - No repository-root `.devcontainer/` directory was found during this review. Verify the current Codespaces workflow during Phase 1.
 - This snapshot does not establish that a NEXUS identity, NEXUS provider credentials, Codespaces setup, persistent production host, or branded Android app already exists.
-- The six NEXUS documentation files are visible as untracked files (`docs/nexus/`); `git ls-files 'docs/nexus/**'` returned no tracked paths. Therefore they are not yet committed.
-- The npm registry's current `latest` metadata identifies `openclaw@2026.12.11` (359,800,394 unpacked bytes). This is smaller than the repository's documented full-build peak but still a substantial published package; installation status has not been checked.
+- The six NEXUS documentation files are tracked under `docs/nexus/` and committed in `2e0fa2024` (`docs(nexus): record phase 1 readiness`).
+- The npm registry's current `latest` metadata identifies `openclaw@2026.12.11` (359,800,394 unpacked bytes). This is smaller than the repository's documented full-build peak but still a substantial published package. No `openclaw` executable was on `PATH`; installation was not performed.
 - Groq's [current model catalog](https://console.groq.com/docs/models) lists `openai/gpt-oss-120b` as a production model at $0.33/M input and $0.71/M output tokens, with a 131,072-token context and 65,536-token maximum completion. The catalog does not list a free tier.
 - Google's [current model list](https://ai.google.dev/gemini-api/docs/models) includes Gemini 3.8 Flash, and its [pricing page](https://ai.google.dev/gemini-api/docs/pricing) describes a limited free tier and states that free-tier content may be used to improve Google products. Model-specific free-tier eligibility and quota are account-dependent and remain unverified.
 
@@ -48,7 +48,7 @@ This file is the current project snapshot. Update it when work changes a phase, 
 ## Current blockers and unknowns
 
 - Complete a localhost/private-forwarded authenticated Gateway startup and rejection test; no public Gateway port is authorized.
-- Obtain `GROQ_API_KEY` through Codespaces secrets and explicit authorization for a paid Groq smoke request; no live Groq call has been made.
+- For a future Groq response, add `GROQ_API_KEY` through Codespaces secrets and explicitly authorize the paid request; no live Groq call was made for this phase checkpoint.
 - If a no-cost Gemini route is considered instead, verify that `google/gemini-3.8-flash` is available on the user's free tier and obtain acceptance of Google's free-tier data-use terms before sending even synthetic prompts.
 - Verify the exact phone-to-Gateway connection path and restart behavior during the Codespaces smoke test.
 - Decide what memory should persist in a disposable Codespace and how to inspect or delete it.
@@ -61,8 +61,8 @@ This file is the current project snapshot. Update it when work changes a phase, 
 
 | Phase | Status | Evidence or next action |
 | --- | --- | --- |
-| 0. Architecture and development foundation | Untracked / uncommitted | Six files exist under `docs/nexus/`, but `git ls-files` shows none tracked. No commit verification passed. |
-| 1. Functional assistant in Codespaces | In progress; runtime not started | Node/npm/pnpm versions and current published package/provider references checked. Install, Gateway authentication/rejection, API key setup, live response, Android access, and restart proof remain pending. |
+| 0. Architecture and development foundation | Complete; committed | All six documents are tracked and committed in `2e0fa2024`; `git diff --cached --check` passed before commit. |
+| 1. Functional assistant in Codespaces | In progress; runtime not started | Node/npm/pnpm versions and current published package/provider references checked. Published runtime install was denied and not retried. Gateway authentication/rejection, API key setup, live response, Android access, and restart proof remain pending. No live model call was made, as selected. |
 | 2. NEXUS identity and cloud model selection | Not started | Follow Phase 1; verify provider details and choose one canonical identity source. |
 | 3. Persistent memory and privacy controls | Not started | Define scope and retention before storing real user information. |
 | 4. Voice workflow | Not started | Validate an existing supported Android-to-Gateway voice path. |
