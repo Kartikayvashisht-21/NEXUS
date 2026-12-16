@@ -318,7 +318,9 @@ phone. Android may ask you to allow installs from the app you used to download
 the file.
 
 To run only the Overview scrolling regressions before a full build, manually
-dispatch the workflow with **Android tests to run → overview-regressions**.
+dispatch the workflow with **Android tests to run → overview-regressions**. If
+workflow dispatch is unavailable, use `[focused-tests]` in the push commit
+subject to run that focused test set.
 
 This personal debug build uses the package name `ai.openclaw.app.debug`, so it
 installs alongside the Play app. Pair it through the existing Gateway setup.

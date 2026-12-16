@@ -64,7 +64,7 @@ jobs:
 
       - name: Assemble debug APK
         id: build-apk
-        if: github.event_name != 'workflow_dispatch' || inputs.test_scope == 'full'
+        if: (github.event_name == 'push' && !contains(github.event.head_commit.message, '[focused-tests]')) || (github.event_name == 'workflow_dispatch' && inputs.test_scope == 'full')
         working-directory: apps/android
         env:
           JAVA_HOME: ${{ steps.android.outputs.gradle-java-home }}
@@ -72,7 +72,7 @@ jobs:
 
       - name: Run Android unit tests
         id: unit-tests
-        if: github.event_name != 'workflow_dispatch' || inputs.test_scope == 'full'
+        if: (github.event_name == 'push' && !contains(github.event.head_commit.message, '[focused-tests]')) || (github.event_name == 'workflow_dispatch' && inputs.test_scope == 'full')
         working-directory: apps/android
         env:
           JAVA_HOME: ${{ steps.android.outputs.gradle-java-home }}
@@ -80,7 +80,7 @@ jobs:
 
       - name: Run focused Overview regression tests
         id: overview-tests
-        if: github.event_name == 'workflow_dispatch' && inputs.test_scope == 'overview-regressions'
+        if: (github.event_name == 'workflow_dispatch' && inputs.test_scope == 'overview-regressions') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[focused-tests]'))
         working-directory: apps/android
         env:
           JAVA_HOME: ${{ steps.android.outputs.gradle-java-home }}
