@@ -121,7 +121,7 @@ class OverviewLayoutTest {
   fun statusDestinationsUseFullWidthRowsInsteadOfCompetingTiles() {
     composeRule.setContent { ShellScreen(model) }
     composeRule.waitUntil { model.chatSessions.value.isNotEmpty() }
-    composeRule.onNode(hasScrollToIndexAction() and hasAnyDescendant(hasText("Overview"))).performScrollToNode(hasContentDescription("Open Gateway"))
+    composeRule.onNode(hasScrollToIndexAction() and hasAnyDescendant(hasText("A.R.I.S."))).performScrollToNode(hasContentDescription("Open Gateway"))
     capture("status-list")
     val labels = listOf("Gateway", "Nodes", "Approvals", "Threads", "Files")
     val rows =
@@ -251,10 +251,13 @@ class OverviewLayoutTest {
   @Test
   fun talkSettingsStillOpensVoiceSettingsRatherThanTheTalkRow() {
     composeRule.setContent { ShellScreen(model) }
-    composeRule.onNodeWithContentDescription("Talk settings").performScrollTo().performClick()
+    composeRule
+      .onNode(hasScrollToIndexAction() and hasAnyDescendant(hasText("A.R.I.S.")))
+      .performScrollToNode(hasContentDescription("Talk settings"))
+    composeRule.onNodeWithContentDescription("Talk settings").performClick()
     composeRule.onNodeWithText("Configure wake words, talk, and playback.").assertIsDisplayed()
     composeRule.onNodeWithContentDescription("Back").performClick()
-    composeRule.onNode(hasScrollToIndexAction() and hasAnyDescendant(hasText("Overview"))).assertIsDisplayed()
+    composeRule.onNode(hasScrollToIndexAction() and hasAnyDescendant(hasText("A.R.I.S."))).assertIsDisplayed()
   }
 
   @Test
