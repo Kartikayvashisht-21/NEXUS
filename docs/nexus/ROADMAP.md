@@ -13,7 +13,8 @@ Phase 0: Architecture and development foundation
             ├─ Phase 5: WhatsApp channel
             └─ Phase 6: Coding and research workflows
                  └─ Phase 7: Proactive automation
-Phase 2 + proven client/Gateway contract ─ Phase 8: Branded Android app
+Phase 8 initial ARIS branding/build may proceed under owner authorization;
+end-to-end acceptance still requires a proven client/Gateway contract
 Phase 1 + security, reliability, and cost review ─ Phase 9: Permanent cloud hosting
 ```
 
@@ -183,11 +184,11 @@ Phases 3 through 6 can proceed independently after Phase 2 when each feature's a
 
 ## Phase 8: Branded Android application
 
-**Dependencies:** Phase 2; a proven client-to-Gateway contract; approved branding and package identity; Android build and release decisions.
+**Dependencies:** Owner authorization for ARIS branding and a personal debug build. End-to-end acceptance still depends on a configured Gateway, a proven client-to-Gateway contract, and Android device testing.
 
 **Deliverables:**
 
-- A NEXUS-branded Android experience based on the existing OpenClaw Android application.
+- An A.R.I.S.-branded Android experience based on the existing OpenClaw Android application.
 - A narrow change list that preserves Gateway pairing, encrypted credential handling, chat, voice, and existing safety controls.
 - Android build and device-test evidence for the changed screens and connection flow.
 
@@ -197,7 +198,7 @@ Phases 3 through 6 can proceed independently after Phase 2 when each feature's a
 - Branding changes do not weaken pairing, authentication, permission prompts, or approval UX.
 - Core chat and voice flows pass on a supported Android device or emulator.
 - The app remains usable when optional permissions are denied.
-- Store publishing, signing, and public release happen only with separate explicit authorization.
+- The personal debug APK keeps the existing Android package identity with its debug suffix. Store signing and public release require separate explicit authorization.
 
 **Testing procedure:** Build with the repository's existing Android workflow. Test fresh pairing, reconnect, chat, voice permission denial and grant, approval presentation, and Gateway disconnection. Inspect screenshots and logs for personal information before sharing evidence.
 

@@ -293,6 +293,32 @@ cd ../..
 pnpm android:release:archive
 ```
 
+### ARIS personal APK
+
+The `ARIS Android APK` workflow builds the existing OpenClaw Android client with
+ARIS branding. It keeps Gateway pairing, encrypted credential storage, chat,
+voice, and the existing permission flows. It does not include Gateway
+credentials or create a separate model runtime.
+
+To build locally, use the repository's supported Node.js and Android SDK, then
+run the same focused test and build tasks:
+
+```bash
+cd apps/android
+./gradlew --no-daemon :app:testPlayDebugUnitTest :app:assemblePlayDebug
+```
+
+The workflow saves a verified `ARIS-v1.0.apk` artifact for 30 days. In GitHub,
+open **Actions → ARIS Android APK**, choose a successful run for
+`aris/android-v1`, then download the artifact. Extract the archive and open
+`ARIS-v1.0.apk` on your Android phone. Android may ask you to allow installs
+from the app you used to download the file.
+
+This personal debug build uses the package name `ai.openclaw.app.debug`, so it
+installs alongside the Play app. Pair it through the existing Gateway setup.
+The Gateway must be reachable and authenticated from your phone; this build
+does not make a Codespace a permanent host.
+
 Third-party debug flavor:
 
 ```bash

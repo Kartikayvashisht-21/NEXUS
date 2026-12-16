@@ -20,7 +20,10 @@ import ai.openclaw.app.i18n.nativeString
 import ai.openclaw.app.i18n.nativeText
 import ai.openclaw.app.i18n.resolveNativeTextResource
 import ai.openclaw.app.i18n.verbatimText
+import ai.openclaw.app.providerQualifiedRef
 import ai.openclaw.app.ui.design.AgentAvatarSource
+import ai.openclaw.app.ui.design.ArisCoreState
+import ai.openclaw.app.ui.design.ArisIntelligenceCore
 import ai.openclaw.app.ui.design.ClawAgentAvatar
 import ai.openclaw.app.ui.design.ClawDesignTheme
 import ai.openclaw.app.ui.design.ClawEmptyState
@@ -35,8 +38,8 @@ import ai.openclaw.app.ui.design.ClawSecondaryButton
 import ai.openclaw.app.ui.design.ClawSeparatedColumn
 import ai.openclaw.app.ui.design.ClawStatus
 import ai.openclaw.app.ui.design.ClawTheme
-import ai.openclaw.app.ui.design.OpenClawMascot
 import ai.openclaw.app.ui.design.agentAvatarSource
+import ai.openclaw.app.ui.design.resolveArisCoreState
 import ai.openclaw.app.ui.design.statusColors
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
@@ -448,6 +451,29 @@ private fun OverviewScreen(
   val readyProviderCount = providerRows.count { it.ready }
   val unknownProviderCount = providerRows.count { it.availability == ProviderAvailability.Unknown }
   val pendingApprovalsCount = approvalInbox.approvals.size + pendingToolCalls.size
+  val microphoneListening by viewModel.micIsListening.collectAsState()
+  val talkListening by viewModel.talkModeListening.collectAsState()
+  val speechState by viewModel.chatMessageSpeech.collectAsState()
+  val selectedModelRef by viewModel.chatSelectedModelRef.collectAsState()
+  val defaultModelRef by viewModel.chatDefaultModelRef.collectAsState()
+  val chatModels by viewModel.chatModelCatalog.collectAsState()
+  val activeModelName =
+    if (isConnected) {
+      (selectedModelRef ?: defaultModelRef)?.let { modelRef ->
+        chatModels.firstOrNull { it.providerQualifiedRef() == modelRef }?.name
+      }
+    } else {
+      null
+    }
+  val coreState =
+    resolveArisCoreState(
+      gatewayConnected = isConnected,
+      approvalPending = pendingApprovalsCount > 0,
+      microphoneListening = microphoneListening || talkListening,
+      speechPlaying = speechState?.isActive == true,
+      toolExecuting = pendingToolCalls.isNotEmpty(),
+      agentRunning = pendingRunCount > 0,
+    )
   val attentionRows =
     homeAttentionRows(
       isConnected = isConnected,
@@ -513,6 +539,7 @@ private fun OverviewScreen(
         item {
           OverviewHeader(
             status = headerState,
+            coreState = coreState,
             showSidebarButton = showSidebarButton,
             onOpenSidebar = onOpenSidebar,
             onOpenStatus = { onOpenSettingsRoute(headerRoute) },
@@ -522,7 +549,7 @@ private fun OverviewScreen(
 
         item {
           Text(
-            text = nativeString("Overview"),
+            text = stringResource(R.string.aris_identity),
             style = ClawTheme.type.display,
             color = ClawTheme.colors.text,
           )
@@ -533,6 +560,8 @@ private fun OverviewScreen(
             agentName = activeAgentName,
             agentBadge = activeAgentBadge,
             agentAvatarSource = activeAgentAvatar,
+            coreState = coreState,
+            activeModelName = activeModelName,
             statusText = gatewaySummary(gatewayConnectionDisplay),
             isConnected = gatewayConnectionDisplay.isConnected,
             pendingRunCount = pendingRunCount,
@@ -603,6 +632,7 @@ private fun OverviewScreen(
 @Composable
 private fun OverviewHeader(
   status: OverviewHeaderState,
+  coreState: ArisCoreState,
   showSidebarButton: Boolean,
   onOpenSidebar: () -> Unit,
   onOpenStatus: () -> Unit,
@@ -621,9 +651,9 @@ private fun OverviewHeader(
         modifier = Modifier.testTag("sidebar-open-overview"),
       )
     }
-    OpenClawMascot(modifier = Modifier.size(25.dp))
+    ArisIntelligenceCore(state = coreState, modifier = Modifier.size(28.dp))
     Text(
-      text = nativeString("OpenClaw"),
+      text = stringResource(R.string.aris_identity),
       style = ClawTheme.type.title,
       color = ClawTheme.colors.text,
       modifier = Modifier.weight(1f),
@@ -666,6 +696,8 @@ private fun OverviewPrimaryPanel(
   agentName: String,
   agentBadge: String,
   agentAvatarSource: AgentAvatarSource?,
+  coreState: ArisCoreState,
+  activeModelName: String?,
   statusText: String,
   isConnected: Boolean,
   pendingRunCount: Int,
@@ -678,6 +710,39 @@ private fun OverviewPrimaryPanel(
 ) {
   ClawPanel(contentPadding = PaddingValues(ClawTheme.spacing.sm)) {
     Column(verticalArrangement = Arrangement.spacedBy(ClawTheme.spacing.xs)) {
+      Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(ClawTheme.spacing.xxxs),
+      ) {
+        ArisIntelligenceCore(
+          state = coreState,
+          modifier = Modifier.size(232.dp),
+        )
+        Text(
+          text = stringResource(R.string.aris_greeting),
+          style = ClawTheme.type.title,
+          color = ClawTheme.colors.text,
+          textAlign = TextAlign.Center,
+        )
+        Text(
+          text = stringResource(coreState.labelResource),
+          style = ClawTheme.type.caption,
+          color = ClawTheme.colors.textMuted,
+        )
+        Text(
+          text =
+            activeModelName?.let { stringResource(R.string.aris_active_model, it) }
+              ?: if (isConnected) {
+                stringResource(R.string.aris_model_unavailable)
+              } else {
+                stringResource(R.string.aris_model_connect)
+              },
+          style = ClawTheme.type.captionSmall,
+          color = ClawTheme.colors.textSubtle,
+          textAlign = TextAlign.Center,
+        )
+      }
       Text(text = nativeString("ACTIVE AGENT"), style = ClawTheme.type.caption, color = ClawTheme.colors.textMuted)
       Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
         OverviewAgentBadge(text = agentBadge, active = isConnected, avatarSource = agentAvatarSource)

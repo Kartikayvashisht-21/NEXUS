@@ -1,0 +1,89 @@
+name: ARIS Android APK
+
+on:
+  push:
+    branches:
+      - aris/android-v1
+    paths:
+      - "apps/android/**"
+      - ".github/actions/setup-android-toolchain/**"
+      - ".github/actions/setup-node-env/**"
+      - ".github/workflows/aris-android-apk.yml"
+      - "apps/.i18n/native/**"
+      - "scripts/android-app-i18n.ts"
+      - "scripts/prepare-native-protocol.mjs"
+      - "scripts/native-i18n-*.ts"
+      - "scripts/lib/canonical-json.mjs"
+      - "scripts/lib/direct-run.mjs"
+      - "packages/normalization-core/src/expect.ts"
+      - "apps/shared/OpenClawKit/Sources/OpenClawKit/Resources/tool-display.json"
+      - "apps/shared/OpenClawKit/Sources/OpenClawKit/Resources/**"
+      - "apps/shared/mermaid/assets/**"
+      - "ui/public/provider-icons/**"
+      - "packages/gateway-protocol/**"
+      - "packages/normalization-core/**"
+      - "package.json"
+      - "pnpm-workspace.yaml"
+      - "pnpm-lock.yaml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and verify ARIS APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node
+        uses: ./.github/actions/setup-node-env
+        with:
+          install-bun: "false"
+          install-deps: "false"
+          cache-mode: off
+
+      - name: Set up Android toolchain
+        id: android
+        uses: ./.github/actions/setup-android-toolchain
+        with:
+          cache-mode: off
+          gradle-cache-mode: off
+          install-native-deps: "true"
+
+      - name: Run Android unit tests and build APK
+        working-directory: apps/android
+        env:
+          JAVA_HOME: ${{ steps.android.outputs.gradle-java-home }}
+        run: ./gradlew --no-daemon :app:testPlayDebugUnitTest :app:assemblePlayDebug
+
+      - name: Verify APK package and ARIS label
+        env:
+          APK_OUTPUT_DIR: apps/android/app/build/outputs/apk/play/debug
+          APK_DESTINATION: ${{ runner.temp }}/ARIS-v1.0.apk
+        run: |
+          set -euo pipefail
+          apk="$(find "$APK_OUTPUT_DIR" -maxdepth 1 -type f -name '*play-debug*.apk' -print -quit)"
+          test -n "$apk"
+          test -s "$apk"
+          cp "$apk" "$APK_DESTINATION"
+          unzip -t "$APK_DESTINATION" >/dev/null
+          unzip -Z1 "$APK_DESTINATION" | grep -qx 'AndroidManifest.xml'
+          unzip -Z1 "$APK_DESTINATION" | grep -Eq '^classes[0-9]*\.dex$'
+          aapt="$ANDROID_SDK_ROOT/build-tools/37.0.0/aapt"
+          "$aapt" dump badging "$APK_DESTINATION" >"$RUNNER_TEMP/aris-apk-badging.txt"
+          grep -Fq "package: name='ai.openclaw.app.debug'" "$RUNNER_TEMP/aris-apk-badging.txt"
+          grep -Fq "application-label:'A.R.I.S.'" "$RUNNER_TEMP/aris-apk-badging.txt"
+          ls -lh "$APK_DESTINATION"
+
+      - name: Upload installable APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ARIS-v1.0.apk
+          path: ${{ runner.temp }}/ARIS-v1.0.apk
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0

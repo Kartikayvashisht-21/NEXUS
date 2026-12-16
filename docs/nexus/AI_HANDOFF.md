@@ -8,11 +8,11 @@ NEXUS is a personal autonomous AI assistant inspired by JARVIS, FRIDAY, and EDIT
 
 Build on OpenClaw's existing Gateway, agent runtime, memory, provider adapters, automation, integrations, and mobile applications. Use cloud AI APIs only. Initially evaluate Groq, Gemini, and OpenRouter. Prioritize free tiers when currently available, but verify terms and costs instead of promising them.
 
-The user wants to manage development from an Android phone using GitHub Codespaces and AI coding agents. First prove a functional assistant in Codespaces. Permanent cloud hosting is a later, separate phase. Customize the existing Android app only after the Gateway workflow is proven.
+The user wants to manage development from an Android phone using GitHub Codespaces and AI coding agents. Permanent cloud hosting is a later, separate phase. The user has authorized ARIS branding and a personal debug APK from the existing Android app before the Gateway workflow is proven. Keep Gateway, identity, model, and physical-device behavior explicitly unverified until tested.
 
 ## Current recorded state
 
-Read `PROJECT_STATE.md` for the latest phase table and evidence. At the Phase 0 snapshot, the repository is OpenClaw source, not a completed NEXUS implementation. The user requested documentation only for Phase 0. No functional source changes, dependency installation, or runtime validation are authorized by that phase.
+Read `PROJECT_STATE.md` for the latest phase table and evidence. The repository is OpenClaw source, not a completed NEXUS runtime. ARIS Android work is authorized in parallel with the incomplete Codespaces phase, but it does not establish a configured Gateway, provider, or deployed NEXUS identity.
 
 Phase 0 consists of these six documents:
 
@@ -23,21 +23,21 @@ Phase 0 consists of these six documents:
 - `SECURITY.md`
 - `CHANGELOG.md`
 
-The next planned work is Phase 1, a minimal Codespaces functional test. Do not treat later-phase plans as implementation authorization. Confirm the user's current request and approval before any work outside its scope.
+Phase 1 remains a minimal Codespaces functional test. Do not treat this Android authorization as permission to expose a Gateway, enable paid model use, deploy a host, or publish a public app release.
 
 ## Start each task safely
 
 1. Run `git status -sb` and inspect the branch before editing. Preserve existing user changes.
 2. Read the root `AGENTS.md` and the nearest scoped `AGENTS.md` for every path you plan to change. List tracked guidance with `git ls-files '*AGENTS.md'`.
 3. Read the relevant existing OpenClaw docs and code before proposing a new owner or changing behavior.
-4. Confirm the task's phase, acceptance criteria, and authority. Ask before adding dependencies, changing public contracts, enabling paid services, exposing a Gateway, deploying a host, or publishing an Android app.
+4. Confirm the task's phase, acceptance criteria, and authority. Ask before adding dependencies, changing public contracts, enabling paid services, exposing a Gateway, deploying a host, or publishing a public Android release.
 5. Reuse the existing OpenClaw owner. Prefer configuration and supported workspace customization before plugins, and plugins before core runtime changes.
 6. Keep edits limited to the requested phase. Do not overwrite or weaken upstream `AGENTS.md` guidance.
 7. Test the actual user flow, report exact commands and results, and update `PROJECT_STATE.md` with evidence and unresolved gaps.
 
 ## Phase 1 first steps
 
-Before changing files, inspect the repository's current Codespaces configuration and documented development commands. Confirm whether the Codespaces environment can start the Gateway with existing dependencies and how an Android phone can reach it through an authenticated connection. The Phase 1 plan must not assume public network exposure or durable Codespaces storage.
+Before changing runtime configuration, inspect the repository's current Codespaces setup and development commands. Confirm whether Codespaces can start the Gateway with existing dependencies and how an Android phone can reach it through an authenticated connection. Do not assume public network exposure or durable Codespaces storage.
 
 Use a disposable session and non-sensitive prompt for the first runtime proof. Verify a cloud API route, Gateway authentication, a normal response, and restart behavior. Avoid any new dependency until the existing workflow demonstrates a specific gap. Do not use paid APIs without the user's approval.
 
