@@ -33,6 +33,7 @@ on:
         options:
           - full
           - overview-regressions
+          - apk-only
         default: full
 
 permissions:
@@ -64,7 +65,7 @@ jobs:
 
       - name: Assemble debug APK
         id: build-apk
-        if: (github.event_name == 'push' && !contains(github.event.head_commit.message, '[focused-tests]')) || (github.event_name == 'workflow_dispatch' && inputs.test_scope == 'full')
+        if: (github.event_name == 'push' && !contains(github.event.head_commit.message, '[focused-tests]')) || (github.event_name == 'workflow_dispatch' && (inputs.test_scope == 'full' || inputs.test_scope == 'apk-only'))
         working-directory: apps/android
         env:
           JAVA_HOME: ${{ steps.android.outputs.gradle-java-home }}
@@ -72,7 +73,7 @@ jobs:
 
       - name: Run Android unit tests
         id: unit-tests
-        if: (github.event_name == 'push' && !contains(github.event.head_commit.message, '[focused-tests]')) || (github.event_name == 'workflow_dispatch' && inputs.test_scope == 'full')
+        if: (github.event_name == 'push' && !contains(github.event.head_commit.message, '[focused-tests]') && !contains(github.event.head_commit.message, '[apk-only]')) || (github.event_name == 'workflow_dispatch' && inputs.test_scope == 'full')
         working-directory: apps/android
         env:
           JAVA_HOME: ${{ steps.android.outputs.gradle-java-home }}
@@ -99,22 +100,40 @@ jobs:
         run: |
           set -euo pipefail
           apk="$(find "$APK_OUTPUT_DIR" -maxdepth 1 -type f -name '*play-debug*.apk' -print -quit)"
-          test -n "$apk"
-          test -s "$apk"
+          if [[ -z "$apk" || ! -s "$apk" ]]; then
+            echo "::error::No non-empty Play debug APK was produced"
+            exit 1
+          fi
           if [[ "$TEST_OUTCOME" == "success" ]]; then
             artifact_name="ARIS-v1.0.apk"
-          else
+          elif [[ "$TEST_OUTCOME" == "failure" ]]; then
             artifact_name="ARIS-v1.0-experimental-tests-failing.apk"
+          else
+            artifact_name="ARIS-v1.0-build-only-tests-not-run"
           fi
-          APK_DESTINATION="$APK_DESTINATION_DIR/$artifact_name"
+          APK_DESTINATION="$APK_DESTINATION_DIR/ARIS-v1.0.apk"
           cp "$apk" "$APK_DESTINATION"
           unzip -t "$APK_DESTINATION" >/dev/null
-          unzip -Z1 "$APK_DESTINATION" | grep -qx 'AndroidManifest.xml'
-          unzip -Z1 "$APK_DESTINATION" | grep -Eq '^classes[0-9]*\.dex$'
+          zip_entries="$RUNNER_TEMP/aris-apk-contents.txt"
+          unzip -Z1 "$APK_DESTINATION" >"$zip_entries"
+          if ! grep -Fxq 'AndroidManifest.xml' "$zip_entries"; then
+            echo "::error::APK is missing AndroidManifest.xml"
+            exit 1
+          fi
+          if ! grep -Eq '^classes[0-9]*\.dex$' "$zip_entries"; then
+            echo "::error::APK is missing compiled DEX files"
+            exit 1
+          fi
           aapt="$ANDROID_SDK_ROOT/build-tools/37.0.0/aapt"
           "$aapt" dump badging "$APK_DESTINATION" >"$RUNNER_TEMP/aris-apk-badging.txt"
-          grep -Fq "package: name='ai.openclaw.app.debug'" "$RUNNER_TEMP/aris-apk-badging.txt"
-          grep -Fq "application-label:'A.R.I.S.'" "$RUNNER_TEMP/aris-apk-badging.txt"
+          if ! grep -Fq "package: name='ai.openclaw.app.debug'" "$RUNNER_TEMP/aris-apk-badging.txt"; then
+            echo "::error::APK package name is not ai.openclaw.app.debug"
+            exit 1
+          fi
+          if ! grep -Fq "application-label:'A.R.I.S.'" "$RUNNER_TEMP/aris-apk-badging.txt"; then
+            echo "::error::APK application label is not A.R.I.S."
+            exit 1
+          fi
           ls -lh "$APK_DESTINATION"
           echo "artifact_name=$artifact_name" >>"$GITHUB_OUTPUT"
           echo "artifact_path=$APK_DESTINATION" >>"$GITHUB_OUTPUT"

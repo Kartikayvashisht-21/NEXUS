@@ -323,6 +323,11 @@ dispatch the workflow with **Android tests to run → overview-regressions**. If
 workflow dispatch is unavailable, use `[focused-tests]` in the push commit
 subject to run that focused test set.
 
+To re-check packaging without repeating tests that already passed for the same
+app source, choose **apk-only** when dispatching, or use `[apk-only]` in the push
+commit subject. This uploads `ARIS-v1.0.apk` inside an artifact named
+`ARIS-v1.0-build-only-tests-not-run`; it does not run or imply test success.
+
 This personal debug build uses the package name `ai.openclaw.app.debug`, so it
 installs alongside the Play app. Pair it through the existing Gateway setup.
 The Gateway must be reachable and authenticated from your phone; this build
