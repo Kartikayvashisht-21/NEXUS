@@ -11,7 +11,7 @@ This file is the current project snapshot. Update it when work changes a phase, 
 | Reviewed revision | `ded1ff0d9` base on branch `main`; ARIS work is on `aris/android-v1` |
 | Repository package version | `2026.12.3` |
 | Phase | Phase 1, Functional assistant in Codespaces; Phase 8, ARIS Android client |
-| Status | Phase 1 remains unverified. The owner authorized ARIS Android work in parallel; the existing OpenClaw client is branded and a focused APK workflow is configured. The Gateway, provider, live model turn, APK build, and phone install remain unverified. |
+| Status | Phase 1 remains unverified. The owner authorized ARIS Android work in parallel; the existing OpenClaw client is branded and a focused APK workflow is configured. The Gateway, provider, live model turn, full APK build, and phone install remain unverified. The two Overview scrolling regressions pass in focused CI run `49784423147` on `76f6ddc83`; that run did not build an APK. |
 | Runtime validation | Node `v24.22.2`, npm `11.19.1`, and pnpm `12.15.0` are installed; Node meets OpenClaw's documented Node 24 floor. No OpenClaw command or Gateway smoke test has run. The published-runtime install was not executed. |
 | Hosting | Not selected. Codespaces functional testing is the next runtime milestone. |
 | Provider configuration | Not established for NEXUS. Groq lists `openai/gpt-oss-120b` as a production model (131,072-token context; 65,536 max output), priced at $0.33/M input and $0.71/M output tokens. No free tier is listed. OpenClaw documents the model as `groq/openai/gpt-oss-120b`, using its official `@openclaw/groq-provider` plugin and `GROQ_API_KEY`. No key is configured and no request has been made. |
@@ -19,7 +19,7 @@ This file is the current project snapshot. Update it when work changes a phase, 
 | Published runtime | npm registry reports `openclaw@2026.12.11` as latest on 2026-12-15, with 359,800,394 bytes unpacked and Node engine `>=24.16.0 <25 || >=26.1.0`. The checkout is `2026.12.3`. The documented npm global install is the supported prebuilt route and avoids a monorepo build. `openclaw` was not on PATH; the install request was denied and was not retried. |
 | Gateway security | Gateway status was not checked and no Gateway was initialized by this task. Keep it authenticated and on a private Codespaces-forwarded route; do not make a public port. Verify authorization rejection before any real use. |
 | Credentials | No provider or Gateway credentials have been supplied or written. Add provider keys as Codespaces secrets (`GROQ_API_KEY` and, only if selected, `GEMINI_API_KEY`); do not paste them into chat, terminal history, or tracked files. |
-| Android branding | In progress on `aris/android-v1`. The existing Android client now has ARIS branding and a procedural Canvas core tied to observed app states. The Android SDK is absent locally; the targeted APK workflow has not run yet. |
+| Android branding | In progress on `aris/android-v1`. The existing Android client now has ARIS branding and a procedural Canvas core tied to observed app states. The Android SDK is absent locally. The two previously failing Overview scrolling regressions pass in focused CI run `49784423147` on `76f6ddc83`; the full APK workflow is still pending. |
 
 ## Verified repository context
 
@@ -33,6 +33,7 @@ This file is the current project snapshot. Update it when work changes a phase, 
 - The npm registry's current `latest` metadata identifies `openclaw@2026.12.11` (359,800,394 unpacked bytes). This is smaller than the repository's documented full-build peak but still a substantial published package. No `openclaw` executable was on `PATH`; installation was not performed.
 - Groq's [current model catalog](https://console.groq.com/docs/models) lists `openai/gpt-oss-120b` as a production model at $0.33/M input and $0.71/M output tokens, with a 131,072-token context and 65,536-token maximum completion. The catalog does not list a free tier.
 - Google's [current model list](https://ai.google.dev/gemini-api/docs/models) includes Gemini 3.8 Flash, and its [pricing page](https://ai.google.dev/gemini-api/docs/pricing) describes a limited free tier and states that free-tier content may be used to improve Google products. Model-specific free-tier eligibility and quota are account-dependent and remain unverified.
+- The two failing Android Overview tests pass in GitHub Actions run `49784423147` on commit `76f6ddc83`. This focused test-only run did not assemble or upload an APK; the full build, suite, APK verification, and artifact upload remain pending.
 
 ## Decisions recorded
 
@@ -69,7 +70,7 @@ This file is the current project snapshot. Update it when work changes a phase, 
 | 5. WhatsApp channel | Not started | Set sender restrictions before linking the channel. |
 | 6. Coding and research workflows | Not started | Reuse existing tools and approvals; test against synthetic or public data. |
 | 7. Proactive automation | Not started | Require an explicit schedule, delivery scope, and disable path. |
-| 8. Branded Android application | In progress | Reuse the existing OpenClaw client and pairing. Branding, the animated core, live-state mapping, and a scoped APK workflow are implemented; local build is unavailable without an Android SDK. Run the GitHub Actions APK workflow, then verify install, pairing, and a real Gateway turn on the owner's phone. |
+| 8. Branded Android application | In progress | Reuse the existing OpenClaw client and pairing. Branding, the animated core, live-state mapping, and a scoped APK workflow are implemented. The two previously failing Overview scrolling tests pass in focused CI run `49784423147` (`76f6ddc83`). Run the full GitHub Actions APK workflow, then verify install, pairing, and a real Gateway turn on the owner's phone. |
 | 9. Permanent cloud hosting | Not started | Keep separate from Codespaces and obtain explicit cost and deployment approval. |
 
 ## Update procedure

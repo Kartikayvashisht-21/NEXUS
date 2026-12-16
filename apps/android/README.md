@@ -301,11 +301,12 @@ voice, and the existing permission flows. It does not include Gateway
 credentials or create a separate model runtime.
 
 To build locally, use the repository's supported Node.js and Android SDK, then
-run the same focused test and build tasks:
+assemble the APK and run the unit tests as separate tasks:
 
 ```bash
 cd apps/android
-./gradlew --no-daemon :app:testPlayDebugUnitTest :app:assemblePlayDebug
+./gradlew --no-daemon :app:assemblePlayDebug
+./gradlew --no-daemon :app:testPlayDebugUnitTest
 ```
 
 The workflow saves a verified `ARIS-v1.0.apk` artifact for 30 days when tests
