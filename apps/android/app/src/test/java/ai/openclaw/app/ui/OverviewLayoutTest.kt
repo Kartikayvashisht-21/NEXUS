@@ -32,6 +32,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -121,7 +122,7 @@ class OverviewLayoutTest {
   fun statusDestinationsUseFullWidthRowsInsteadOfCompetingTiles() {
     composeRule.setContent { ShellScreen(model) }
     composeRule.waitUntil { model.chatSessions.value.isNotEmpty() }
-    composeRule.onNode(hasScrollToIndexAction() and hasAnyDescendant(hasText("A.R.I.S."))).performScrollToNode(hasContentDescription("Open Gateway"))
+    composeRule.onNode(hasScrollToIndexAction() and hasAnyDescendant(hasTestTag("aris-overview-title"))).performScrollToNode(hasContentDescription("Open Gateway"))
     capture("status-list")
     val labels = listOf("Gateway", "Nodes", "Approvals", "Threads", "Files")
     val rows =
@@ -130,10 +131,9 @@ class OverviewLayoutTest {
         node.positionInRoot to node.size
       }
     composeRule
-      .onNodeWithContentDescription("Talk settings")
-      .performScrollTo()
-      .assertIsDisplayed()
-      .assertHasClickAction()
+      .onNode(hasScrollToIndexAction() and hasAnyDescendant(hasTestTag("aris-overview-title")))
+      .performScrollToNode(hasContentDescription("Talk settings"))
+    composeRule.onNodeWithContentDescription("Talk settings").assertIsDisplayed().assertHasClickAction()
     composeRule.onNodeWithText("Open Talk").assertHasClickAction()
     composeRule
       .onNodeWithText("View all")
@@ -252,12 +252,14 @@ class OverviewLayoutTest {
   fun talkSettingsStillOpensVoiceSettingsRatherThanTheTalkRow() {
     composeRule.setContent { ShellScreen(model) }
     composeRule
-      .onNode(hasScrollToIndexAction() and hasAnyDescendant(hasText("A.R.I.S.")))
+      .onNode(hasScrollToIndexAction() and hasAnyDescendant(hasTestTag("aris-overview-title")))
       .performScrollToNode(hasContentDescription("Talk settings"))
     composeRule.onNodeWithContentDescription("Talk settings").performClick()
     composeRule.onNodeWithText("Configure wake words, talk, and playback.").assertIsDisplayed()
     composeRule.onNodeWithContentDescription("Back").performClick()
-    composeRule.onNode(hasScrollToIndexAction() and hasAnyDescendant(hasText("A.R.I.S."))).assertIsDisplayed()
+    composeRule
+      .onNode(hasScrollToIndexAction() and hasAnyDescendant(hasTestTag("aris-overview-title")))
+      .assertIsDisplayed()
   }
 
   @Test

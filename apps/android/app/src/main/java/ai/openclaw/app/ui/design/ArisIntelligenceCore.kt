@@ -152,7 +152,7 @@ private fun rememberArisCoreAnimationsEnabled(): Boolean {
       context,
       receiver,
       IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED),
-      ContextCompat.RECEIVER_NOT_EXPORTED,
+      ContextCompat.RECEIVER_EXPORTED,
     )
     onDispose { context.unregisterReceiver(receiver) }
   }

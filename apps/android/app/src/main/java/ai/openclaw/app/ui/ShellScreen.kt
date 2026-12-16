@@ -552,6 +552,7 @@ private fun OverviewScreen(
             text = stringResource(R.string.aris_identity),
             style = ClawTheme.type.display,
             color = ClawTheme.colors.text,
+            modifier = Modifier.testTag("aris-overview-title"),
           )
         }
 
