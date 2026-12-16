@@ -308,11 +308,17 @@ cd apps/android
 ./gradlew --no-daemon :app:testPlayDebugUnitTest :app:assemblePlayDebug
 ```
 
-The workflow saves a verified `ARIS-v1.0.apk` artifact for 30 days. In GitHub,
-open **Actions → ARIS Android APK**, choose a successful run for
-`aris/android-v1`, then download the artifact. Extract the archive and open
-`ARIS-v1.0.apk` on your Android phone. Android may ask you to allow installs
-from the app you used to download the file.
+The workflow saves a verified `ARIS-v1.0.apk` artifact for 30 days when tests
+pass. If tests fail after APK assembly, it still uploads the verified package
+as `ARIS-v1.0-experimental-tests-failing.apk`; that build is for personal device
+testing only, and the workflow remains failed. In GitHub, open
+**Actions → ARIS Android APK**, choose the run for `aris/android-v1`, then
+download its APK artifact. Extract the archive and open the APK on your Android
+phone. Android may ask you to allow installs from the app you used to download
+the file.
+
+To run only the Overview scrolling regressions before a full build, manually
+dispatch the workflow with **Android tests to run → overview-regressions**.
 
 This personal debug build uses the package name `ai.openclaw.app.debug`, so it
 installs alongside the Play app. Pair it through the existing Gateway setup.

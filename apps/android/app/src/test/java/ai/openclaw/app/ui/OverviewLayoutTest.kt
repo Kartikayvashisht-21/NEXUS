@@ -26,16 +26,14 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasAnySibling
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
-import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -122,7 +120,7 @@ class OverviewLayoutTest {
   fun statusDestinationsUseFullWidthRowsInsteadOfCompetingTiles() {
     composeRule.setContent { ShellScreen(model) }
     composeRule.waitUntil { model.chatSessions.value.isNotEmpty() }
-    composeRule.onNode(hasScrollToIndexAction() and hasAnyDescendant(hasTestTag("aris-overview-title"))).performScrollToNode(hasContentDescription("Open Gateway"))
+    overviewList().performScrollToNode(hasContentDescription("Open Gateway"))
     capture("status-list")
     val labels = listOf("Gateway", "Nodes", "Approvals", "Threads", "Files")
     val rows =
@@ -130,9 +128,7 @@ class OverviewLayoutTest {
         val node = composeRule.onNodeWithContentDescription("Open $label").assertHasClickAction().fetchSemanticsNode()
         node.positionInRoot to node.size
       }
-    composeRule
-      .onNode(hasScrollToIndexAction() and hasAnyDescendant(hasTestTag("aris-overview-title")))
-      .performScrollToNode(hasContentDescription("Talk settings"))
+    overviewList().performScrollToNode(hasContentDescription("Talk settings"))
     composeRule.onNodeWithContentDescription("Talk settings").assertIsDisplayed().assertHasClickAction()
     composeRule.onNodeWithText("Open Talk").assertHasClickAction()
     composeRule
@@ -140,7 +136,7 @@ class OverviewLayoutTest {
       .performScrollTo()
       .assertIsDisplayed()
       .assertHasClickAction()
-    composeRule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(AndroidScreenshotFixture.primarySessionTitle))
+    overviewList().performScrollToNode(hasText(AndroidScreenshotFixture.primarySessionTitle))
     composeRule
       .onNodeWithText(AndroidScreenshotFixture.primarySessionTitle)
       .performScrollTo()
@@ -251,15 +247,11 @@ class OverviewLayoutTest {
   @Test
   fun talkSettingsStillOpensVoiceSettingsRatherThanTheTalkRow() {
     composeRule.setContent { ShellScreen(model) }
-    composeRule
-      .onNode(hasScrollToIndexAction() and hasAnyDescendant(hasTestTag("aris-overview-title")))
-      .performScrollToNode(hasContentDescription("Talk settings"))
+    overviewList().performScrollToNode(hasContentDescription("Talk settings"))
     composeRule.onNodeWithContentDescription("Talk settings").performClick()
     composeRule.onNodeWithText("Configure wake words, talk, and playback.").assertIsDisplayed()
     composeRule.onNodeWithContentDescription("Back").performClick()
-    composeRule
-      .onNode(hasScrollToIndexAction() and hasAnyDescendant(hasTestTag("aris-overview-title")))
-      .assertIsDisplayed()
+    overviewList().assertIsDisplayed()
   }
 
   @Test
@@ -310,4 +302,6 @@ class OverviewLayoutTest {
     }
     println("OVERVIEW_LAYOUT_PROOF " + File(evidence, "$name.png").absolutePath)
   }
+
+  private fun overviewList() = composeRule.onNodeWithTag("aris-overview-list")
 }

@@ -535,7 +535,11 @@ private fun OverviewScreen(
     contentWindowInsets = WindowInsets.safeDrawing,
   ) {
     Box(modifier = Modifier.fillMaxSize()) {
-      LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(ClawTheme.spacing.xxs), contentPadding = PaddingValues(bottom = 6.dp)) {
+      LazyColumn(
+        modifier = Modifier.fillMaxSize().testTag("aris-overview-list"),
+        verticalArrangement = Arrangement.spacedBy(ClawTheme.spacing.xxs),
+        contentPadding = PaddingValues(bottom = 6.dp),
+      ) {
         item {
           OverviewHeader(
             status = headerState,
@@ -552,7 +556,6 @@ private fun OverviewScreen(
             text = stringResource(R.string.aris_identity),
             style = ClawTheme.type.display,
             color = ClawTheme.colors.text,
-            modifier = Modifier.testTag("aris-overview-title"),
           )
         }
 

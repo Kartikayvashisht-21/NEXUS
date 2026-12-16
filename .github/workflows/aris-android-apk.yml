@@ -26,6 +26,14 @@ on:
       - "pnpm-workspace.yaml"
       - "pnpm-lock.yaml"
   workflow_dispatch:
+    inputs:
+      test_scope:
+        description: Android tests to run
+        type: choice
+        options:
+          - full
+          - overview-regressions
+        default: full
 
 permissions:
   contents: read
@@ -54,21 +62,51 @@ jobs:
           gradle-cache-mode: off
           install-native-deps: "true"
 
-      - name: Run Android unit tests and build APK
+      - name: Assemble debug APK
+        id: build-apk
+        if: github.event_name != 'workflow_dispatch' || inputs.test_scope == 'full'
         working-directory: apps/android
         env:
           JAVA_HOME: ${{ steps.android.outputs.gradle-java-home }}
-        run: ./gradlew --no-daemon :app:testPlayDebugUnitTest :app:assemblePlayDebug
+        run: ./gradlew --no-daemon :app:assemblePlayDebug
+
+      - name: Run Android unit tests
+        id: unit-tests
+        if: github.event_name != 'workflow_dispatch' || inputs.test_scope == 'full'
+        working-directory: apps/android
+        env:
+          JAVA_HOME: ${{ steps.android.outputs.gradle-java-home }}
+        run: ./gradlew --no-daemon :app:testPlayDebugUnitTest
+
+      - name: Run focused Overview regression tests
+        id: overview-tests
+        if: github.event_name == 'workflow_dispatch' && inputs.test_scope == 'overview-regressions'
+        working-directory: apps/android
+        env:
+          JAVA_HOME: ${{ steps.android.outputs.gradle-java-home }}
+        run: |
+          ./gradlew --no-daemon :app:testPlayDebugUnitTest \
+            --tests ai.openclaw.app.ui.OverviewLayoutTest.statusDestinationsUseFullWidthRowsInsteadOfCompetingTiles \
+            --tests ai.openclaw.app.ui.OverviewLayoutTest.talkSettingsStillOpensVoiceSettingsRatherThanTheTalkRow
 
       - name: Verify APK package and ARIS label
+        id: verify-apk
+        if: always() && steps.build-apk.outcome == 'success'
         env:
           APK_OUTPUT_DIR: apps/android/app/build/outputs/apk/play/debug
-          APK_DESTINATION: ${{ runner.temp }}/ARIS-v1.0.apk
+          TEST_OUTCOME: ${{ steps.unit-tests.outcome }}
+          APK_DESTINATION_DIR: ${{ runner.temp }}
         run: |
           set -euo pipefail
           apk="$(find "$APK_OUTPUT_DIR" -maxdepth 1 -type f -name '*play-debug*.apk' -print -quit)"
           test -n "$apk"
           test -s "$apk"
+          if [[ "$TEST_OUTCOME" == "success" ]]; then
+            artifact_name="ARIS-v1.0.apk"
+          else
+            artifact_name="ARIS-v1.0-experimental-tests-failing.apk"
+          fi
+          APK_DESTINATION="$APK_DESTINATION_DIR/$artifact_name"
           cp "$apk" "$APK_DESTINATION"
           unzip -t "$APK_DESTINATION" >/dev/null
           unzip -Z1 "$APK_DESTINATION" | grep -qx 'AndroidManifest.xml'
@@ -78,12 +116,15 @@ jobs:
           grep -Fq "package: name='ai.openclaw.app.debug'" "$RUNNER_TEMP/aris-apk-badging.txt"
           grep -Fq "application-label:'A.R.I.S.'" "$RUNNER_TEMP/aris-apk-badging.txt"
           ls -lh "$APK_DESTINATION"
+          echo "artifact_name=$artifact_name" >>"$GITHUB_OUTPUT"
+          echo "artifact_path=$APK_DESTINATION" >>"$GITHUB_OUTPUT"
 
-      - name: Upload installable APK
+      - name: Upload verified APK
+        if: always() && steps.verify-apk.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ARIS-v1.0.apk
-          path: ${{ runner.temp }}/ARIS-v1.0.apk
+          name: ${{ steps.verify-apk.outputs.artifact_name }}
+          path: ${{ steps.verify-apk.outputs.artifact_path }}
           if-no-files-found: error
           retention-days: 30
           compression-level: 0
