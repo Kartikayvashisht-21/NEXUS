@@ -1,5 +1,6 @@
 package ai.openclaw.app.node
 
+import ai.openclaw.app.SensitiveFeatureConfig
 import ai.openclaw.app.hasPermission
 import ai.openclaw.app.hasPhotoReadPermission
 import android.Manifest
@@ -74,7 +75,9 @@ internal fun readAndroidPermissionSnapshot(
         context.hasPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION),
     smsSend = smsEnabled && telephonyAvailable && context.hasPermission(Manifest.permission.SEND_SMS),
     smsRead = smsEnabled && telephonyAvailable && context.hasPermission(Manifest.permission.READ_SMS),
-    notificationListener = DeviceNotificationListenerService.isAccessEnabled(context),
+    notificationListener =
+      SensitiveFeatureConfig.notificationListenerEnabled &&
+        DeviceNotificationListenerService.isAccessEnabled(context),
     notifications =
       Build.VERSION.SDK_INT < 33 ||
         context.hasPermission(Manifest.permission.POST_NOTIFICATIONS),

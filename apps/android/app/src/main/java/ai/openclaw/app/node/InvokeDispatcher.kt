@@ -46,6 +46,7 @@ class InvokeDispatcher(
   motionPedometerAvailable: () -> Boolean,
   mobileUiAvailable: () -> Boolean,
   private val voiceWakeAvailable: () -> Boolean,
+  notificationListenerAvailable: () -> Boolean,
 ) {
   private class CommandGate(
     val isAvailable: () -> Boolean,
@@ -87,6 +88,11 @@ class InvokeDispatcher(
     CommandGate(debugBuild, nodeInvokeError("INVALID_REQUEST", "unknown command"))
   private val mobileUiGate =
     CommandGate(mobileUiAvailable, nodeInvokeError("MOBILE_UI_UNAVAILABLE", "accessibility service is not connected"))
+  private val notificationListenerGate =
+    CommandGate(
+      notificationListenerAvailable,
+      nodeInvokeError("NOTIFICATIONS_UNAVAILABLE", "notification access is not available on this build"),
+    )
 
   // Keep protocol ordering stable. The same entries advertise and dispatch each bound handler.
   private val commands =
@@ -105,8 +111,16 @@ class InvokeDispatcher(
       Command(OpenClawDeviceCommand.Permissions.rawValue, deviceHandler::handleDevicePermissions),
       Command(OpenClawDeviceCommand.Health.rawValue, deviceHandler::handleDeviceHealth),
       Command(OpenClawDeviceCommand.Apps.rawValue, deviceHandler::handleDeviceApps, installedAppsGate),
-      Command(OpenClawNotificationsCommand.List.rawValue, notificationsHandler::handleNotificationsList),
-      Command(OpenClawNotificationsCommand.Actions.rawValue, notificationsHandler::handleNotificationsActions),
+      Command(
+        OpenClawNotificationsCommand.List.rawValue,
+        notificationsHandler::handleNotificationsList,
+        notificationListenerGate,
+      ),
+      Command(
+        OpenClawNotificationsCommand.Actions.rawValue,
+        notificationsHandler::handleNotificationsActions,
+        notificationListenerGate,
+      ),
       Command(OpenClawPhotosCommand.Latest.rawValue, photosHandler::handlePhotosLatest, photosGate),
       Command(OpenClawContactsCommand.Search.rawValue, contactsHandler::handleContactsSearch),
       Command(OpenClawContactsCommand.Add.rawValue, contactsHandler::handleContactsAdd),
@@ -142,7 +156,7 @@ class InvokeDispatcher(
   fun buildCapabilities(): List<String> =
     buildList {
       add(OpenClawCapability.Device.rawValue)
-      add(OpenClawCapability.Notifications.rawValue)
+      if (notificationListenerGate.isAvailable()) add(OpenClawCapability.Notifications.rawValue)
       add(OpenClawCapability.System.rawValue)
       if (cameraGate.isAvailable()) add(OpenClawCapability.Camera.rawValue)
       // A promptable search alone does not advertise the SMS capability.

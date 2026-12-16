@@ -1089,6 +1089,7 @@ class NodeRuntime internal constructor(
         SensitiveFeatureConfig.accessibilityControlEnabled && mobileUiHandler.isConnected.value
       },
       voiceWakeAvailable = ::isVoiceWakeCapabilityEnabled,
+      notificationListenerAvailable = { SensitiveFeatureConfig.notificationListenerEnabled },
     )
 
   private val connectionManager: ConnectionManager =
@@ -1979,15 +1980,19 @@ class NodeRuntime internal constructor(
 
   init {
     if (mode == NodeRuntimeMode.Live) {
-      scope.launch { notificationOutbox.deliver() }
-      DeviceNotificationListenerService.setNodeEventSink { event, payloadJson ->
-        notificationOutbox.enqueue(
-          PendingNotificationNodeEvent(
-            event = event,
-            payloadJson = payloadJson,
-            gatewayId = prefs.gatewayRegistry.activeStableId.value,
-          ),
-        )
+      if (SensitiveFeatureConfig.notificationListenerEnabled) {
+        scope.launch { notificationOutbox.deliver() }
+        DeviceNotificationListenerService.setNodeEventSink { event, payloadJson ->
+          notificationOutbox.enqueue(
+            PendingNotificationNodeEvent(
+              event = event,
+              payloadJson = payloadJson,
+              gatewayId = prefs.gatewayRegistry.activeStableId.value,
+            ),
+          )
+        }
+      } else {
+        DeviceNotificationListenerService.setNodeEventSink(null)
       }
     }
   }

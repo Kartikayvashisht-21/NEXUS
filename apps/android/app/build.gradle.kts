@@ -103,6 +103,11 @@ val openClawAndroidVersionName = requireOpenClawAndroidVersionProperty("OPENCLAW
 val openClawAndroidVersionCode =
   requireOpenClawAndroidVersionProperty("OPENCLAW_ANDROID_VERSION_CODE").toIntOrNull()
     ?: error("OPENCLAW_ANDROID_VERSION_CODE must be an integer in Android runtime version metadata.")
+val arisArm64ReleaseApk =
+  optionalOpenClawBuildProperty("arisArm64ReleaseApk")
+    ?.also { check(it == "true" || it == "false") { "arisArm64ReleaseApk must be true or false." } }
+    ?.toBoolean()
+    ?: false
 
 fun optionalOpenClawBuildProperty(name: String): String? =
   providers
@@ -505,8 +510,11 @@ androidComponents {
   onVariants { variant ->
     variant.outputs.forEach { output ->
       val abi = output.filters.firstOrNull { it.filterType == ABI }?.identifier
-      // Standalone release downloads get thin APKs; debug install tasks retain one universal APK.
-      if (abi != null && (variant.buildType != "release" || variant.flavorName != "thirdParty")) {
+      val arisPlayArm64Release = arisArm64ReleaseApk && variant.flavorName == "play" && variant.buildType == "release"
+      // Debug install tasks retain one universal APK; standalone release outputs are flavor-specific.
+      if (arisPlayArm64Release) {
+        output.enabled.set(abi == "arm64-v8a")
+      } else if (abi != null && (variant.buildType != "release" || variant.flavorName != "thirdParty")) {
         output.enabled.set(false)
       }
       val versionName = output.versionName.orNull ?: "0"

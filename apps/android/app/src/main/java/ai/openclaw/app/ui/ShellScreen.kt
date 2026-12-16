@@ -9,6 +9,7 @@ import ai.openclaw.app.GatewayNodesDevicesSummary
 import ai.openclaw.app.GatewaySummaryState
 import ai.openclaw.app.HomeDestination
 import ai.openclaw.app.MainViewModel
+import ai.openclaw.app.SensitiveFeatureConfig
 import ai.openclaw.app.R
 import ai.openclaw.app.chat.ChatSessionEntry
 import ai.openclaw.app.currentAppLanguage
@@ -1350,7 +1351,7 @@ private fun SettingsShellScreen(
   }
 
   val settingsRows =
-    listOf(
+    listOfNotNull(
       SettingsRow(
         SettingsRoute.Appearance,
         joinedNativeText(
@@ -1359,7 +1360,14 @@ private fun SettingsShellScreen(
         ),
       ),
       SettingsRow(SettingsRoute.Voice, if (speakerEnabled) nativeText("Speaker on") else nativeText("Speaker muted")),
-      SettingsRow(SettingsRoute.Notifications, if (notificationForwardingEnabled) nativeText("Smart delivery") else nativeText("Off")),
+      if (SensitiveFeatureConfig.notificationListenerEnabled) {
+        SettingsRow(
+          SettingsRoute.Notifications,
+          if (notificationForwardingEnabled) nativeText("Smart delivery") else nativeText("Off"),
+        )
+      } else {
+        null
+      },
       SettingsRow(SettingsRoute.PhoneCapabilities, nativeText("Permissions and shared capabilities")),
       SettingsRow(SettingsRoute.Gateway, verbatimText(gatewaySummary(gatewayConnectionDisplay)), needsAttention = !isConnected),
       SettingsRow(

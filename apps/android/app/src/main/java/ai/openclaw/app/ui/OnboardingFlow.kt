@@ -2431,19 +2431,21 @@ private fun PermissionSetupScreen(
           items(additionalRows, key = { it.id.name }) { row ->
             PermissionRow(row = row, requestPermission = permissionState.requestPermission, enabled = !permissionState.requesting)
           }
-          item {
-            Text(text = nativeString("Special access"), style = ClawTheme.type.section, color = ClawTheme.colors.text)
-            Text(
-              text = nativeString("Not included in Request all. Open Android Settings to choose notification access."),
-              style = ClawTheme.type.caption,
-              color = ClawTheme.colors.textMuted,
-              modifier = Modifier.padding(vertical = ClawTheme.spacing.xxs),
-            )
-            PermissionRow(
-              row = permissionState.rows.first { it.id == PermissionRowId.NotificationListener },
-              requestPermission = permissionState.requestPermission,
-              enabled = !permissionState.requesting,
-            )
+          if (SensitiveFeatureConfig.notificationListenerEnabled) {
+            item {
+              Text(text = nativeString("Special access"), style = ClawTheme.type.section, color = ClawTheme.colors.text)
+              Text(
+                text = nativeString("Not included in Request all. Open Android Settings to choose notification access."),
+                style = ClawTheme.type.caption,
+                color = ClawTheme.colors.textMuted,
+                modifier = Modifier.padding(vertical = ClawTheme.spacing.xxs),
+              )
+              PermissionRow(
+                row = permissionState.rows.first { it.id == PermissionRowId.NotificationListener },
+                requestPermission = permissionState.requestPermission,
+                enabled = !permissionState.requesting,
+              )
+            }
           }
         }
       }
@@ -3108,7 +3110,12 @@ private fun rememberPermissionState(
   var notificationsGranted by rememberSaveable {
     mutableStateOf(Build.VERSION.SDK_INT < 33 || context.hasPermission(Manifest.permission.POST_NOTIFICATIONS))
   }
-  var notificationListenerGranted by rememberSaveable { mutableStateOf(DeviceNotificationListenerService.isAccessEnabled(context)) }
+  var notificationListenerGranted by rememberSaveable {
+    mutableStateOf(
+      SensitiveFeatureConfig.notificationListenerEnabled &&
+        DeviceNotificationListenerService.isAccessEnabled(context),
+    )
+  }
   val photosAvailable = SensitiveFeatureConfig.photosEnabled
   val motionAvailable = remember(context) { hasMotionCapabilities(context) }
   val smsAvailable =
@@ -3144,7 +3151,9 @@ private fun rememberPermissionState(
     contactsGranted = requiredContactPermissions.all { context.hasPermission(it) }
     calendarGranted = requiredCalendarPermissions.all { context.hasPermission(it) }
     notificationsGranted = Build.VERSION.SDK_INT < 33 || context.hasPermission(Manifest.permission.POST_NOTIFICATIONS)
-    notificationListenerGranted = DeviceNotificationListenerService.isAccessEnabled(context)
+    notificationListenerGranted =
+      SensitiveFeatureConfig.notificationListenerEnabled &&
+        DeviceNotificationListenerService.isAccessEnabled(context)
     motionGranted = !motionAvailable || context.hasPermission(Manifest.permission.ACTIVITY_RECOGNITION)
     smsReadGranted = context.hasPermission(Manifest.permission.READ_SMS)
     smsSendGranted = context.hasPermission(Manifest.permission.SEND_SMS)
@@ -3257,8 +3266,12 @@ private fun rememberPermissionState(
       PermissionRowModel(PermissionRowId.Contacts, contactsGranted),
       PermissionRowModel(PermissionRowId.Calendar, calendarGranted),
       PermissionRowModel(PermissionRowId.Notifications, notificationsGranted),
-      PermissionRowModel(PermissionRowId.NotificationListener, notificationListenerGranted) {
-        openNotificationListenerSettings(context)
+      if (SensitiveFeatureConfig.notificationListenerEnabled) {
+        PermissionRowModel(PermissionRowId.NotificationListener, notificationListenerGranted) {
+          openNotificationListenerSettings(context)
+        }
+      } else {
+        null
       },
       if (motionAvailable) PermissionRowModel(PermissionRowId.Motion, motionGranted) else null,
       if (smsAvailable) {
@@ -3320,7 +3333,11 @@ private fun rememberPermissionState(
       requestJob?.cancel()
       viewModel.setCameraEnabled(cameraGranted)
       viewModel.setLocationMode(requestedLocationMode)
-      viewModel.setNotificationForwardingEnabled(notificationListenerGranted && viewModel.notificationForwardingEnabled.value)
+      viewModel.setNotificationForwardingEnabled(
+        SensitiveFeatureConfig.notificationListenerEnabled &&
+          notificationListenerGranted &&
+          viewModel.notificationForwardingEnabled.value,
+      )
     },
   )
 }

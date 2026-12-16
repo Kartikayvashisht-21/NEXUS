@@ -2,12 +2,14 @@ package ai.openclaw.app.node
 
 import ai.openclaw.app.gateway.InvokeResult
 import ai.openclaw.app.gateway.testDeviceIdentityStore
+import ai.openclaw.app.protocol.OpenClawCapability
 import ai.openclaw.app.protocol.OpenClawCallLogCommand
 import ai.openclaw.app.protocol.OpenClawCameraCommand
 import ai.openclaw.app.protocol.OpenClawDeviceCommand
 import ai.openclaw.app.protocol.OpenClawLocationCommand
 import ai.openclaw.app.protocol.OpenClawMobileUiCommand
 import ai.openclaw.app.protocol.OpenClawMotionCommand
+import ai.openclaw.app.protocol.OpenClawNotificationsCommand
 import ai.openclaw.app.protocol.OpenClawPhotosCommand
 import ai.openclaw.app.protocol.OpenClawSmsCommand
 import ai.openclaw.app.protocol.OpenClawTalkCommand
@@ -172,6 +174,20 @@ class InvokeDispatcherTest {
     }
 
   @Test
+  fun notificationCommandsAreNotAdvertisedWhenListenerFeatureIsUnavailable() =
+    runTest {
+      val dispatcher = newInvokeDispatcher(notificationListenerAvailable = false)
+
+      assertFalse(dispatcher.buildInvokeCommands().contains(OpenClawNotificationsCommand.List.rawValue))
+      assertFalse(dispatcher.buildInvokeCommands().contains(OpenClawNotificationsCommand.Actions.rawValue))
+      assertFalse(dispatcher.buildCapabilities().contains(OpenClawCapability.Notifications.rawValue))
+      assertEquals(
+        "NOTIFICATIONS_UNAVAILABLE",
+        dispatcher.handleInvoke(OpenClawNotificationsCommand.List.rawValue, null).error?.code,
+      )
+    }
+
+  @Test
   fun handleInvoke_treatsDebugCommandsAsUnknownOutsideDebugBuilds() =
     runTest {
       val result = newInvokeDispatcher(debugBuild = false).handleInvoke("debug.logs", null)
@@ -313,6 +329,7 @@ internal fun newInvokeDispatcher(
   talkHandler: TalkHandler = InvokeDispatcherFakeTalkHandler(),
   smsSearchPossible: () -> Boolean = { smsFeatureEnabled && smsTelephonyAvailable },
   voiceWakeAvailable: () -> Boolean = { false },
+  notificationListenerAvailable: () -> Boolean = { true },
 ): InvokeDispatcher {
   val appContext = RuntimeEnvironment.getApplication()
   shadowOf(appContext.packageManager).setSystemFeature(PackageManager.FEATURE_TELEPHONY, smsTelephonyAvailable)
@@ -358,6 +375,7 @@ internal fun newInvokeDispatcher(
     motionPedometerAvailable = { motionPedometerAvailable },
     mobileUiAvailable = { mobileUiAvailable },
     voiceWakeAvailable = voiceWakeAvailable,
+    notificationListenerAvailable = notificationListenerAvailable,
   )
 }
 

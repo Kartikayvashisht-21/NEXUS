@@ -6,4 +6,5 @@ object SensitiveFeatureConfig {
   const val photosEnabled: Boolean = true
   const val backgroundLocationEnabled: Boolean = true
   const val accessibilityControlEnabled: Boolean = true
+  const val notificationListenerEnabled: Boolean = true
 }

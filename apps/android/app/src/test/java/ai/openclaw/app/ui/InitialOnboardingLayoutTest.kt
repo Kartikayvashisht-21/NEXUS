@@ -285,8 +285,13 @@ class InitialOnboardingLayoutTest {
       assertDisclosure("Hide additional features", "Expanded")
       composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Contacts"))
       composeRule.onNodeWithText("Contacts").assertIsDisplayed()
-      composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Special access"))
-      composeRule.onNodeWithText("Special access").assertIsDisplayed()
+      if (SensitiveFeatureConfig.notificationListenerEnabled) {
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Special access"))
+        composeRule.onNodeWithText("Special access").assertIsDisplayed()
+      } else {
+        composeRule.onNodeWithText("Special access").assertDoesNotExist()
+        composeRule.onNodeWithText("Notification listener").assertDoesNotExist()
+      }
       composeRule.onNodeWithText("Continue").assertIsEnabled()
     }
   }
@@ -603,10 +608,15 @@ class InitialOnboardingLayoutTest {
         }
         if (outcome == "allowed") {
           composeRule.onNodeWithText("Additional features").performScrollTo().performClick()
-          composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Special access"))
-          composeRule.onNodeWithText("Special access").assertIsDisplayed()
-          composeRule.onNodeWithText("Notification listener").performScrollTo().assertIsDisplayed()
-          capturePermissions("special-access")
+          if (SensitiveFeatureConfig.notificationListenerEnabled) {
+            composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Special access"))
+            composeRule.onNodeWithText("Special access").assertIsDisplayed()
+            composeRule.onNodeWithText("Notification listener").performScrollTo().assertIsDisplayed()
+            capturePermissions("special-access")
+          } else {
+            composeRule.onNodeWithText("Special access").assertDoesNotExist()
+            composeRule.onNodeWithText("Notification listener").assertDoesNotExist()
+          }
         }
         composeRule.onNodeWithText("Continue").performClick()
         composeRule.runOnIdle {

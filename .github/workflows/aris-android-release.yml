@@ -1,0 +1,275 @@
+name: ARIS Android Release APK
+run-name: ARIS Android ${{ inputs.operation }} ${{ github.sha }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Use initialize once for the dedicated ARIS key, then build for every update
+        required: true
+        type: choice
+        options:
+          - build
+          - initialize
+        default: build
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aris-android-personal-signing
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build signed ARIS arm64 APK
+    if: github.ref == 'refs/heads/aris/android-v1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: aris-signing
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node
+        if: inputs.operation == 'build'
+        uses: ./.github/actions/setup-node-env
+        with:
+          install-bun: "false"
+          install-deps: "false"
+          cache-mode: off
+
+      - name: Set up Android toolchain
+        if: inputs.operation == 'build'
+        id: android
+        uses: ./.github/actions/setup-android-toolchain
+        with:
+          cache-mode: read-write
+          install-native-deps: "true"
+
+      - name: Set up signing JDK
+        if: inputs.operation == 'initialize'
+        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        with:
+          distribution: temurin
+          java-version: "21.0.12+101.0.LTS"
+
+      - name: Validate signing setup
+        env:
+          OPERATION: ${{ inputs.operation }}
+          ARIS_ANDROID_KEYSTORE_BASE64: ${{ secrets.ARIS_ANDROID_KEYSTORE_BASE64 }}
+          ARIS_ANDROID_STORE_PASSWORD: ${{ secrets.ARIS_ANDROID_STORE_PASSWORD }}
+          ARIS_ANDROID_CERT_SHA256: ${{ vars.ARIS_ANDROID_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          if (( ${#ARIS_ANDROID_STORE_PASSWORD} < 32 )); then
+            echo "::error::Create ARIS_ANDROID_STORE_PASSWORD as a high-entropy environment secret of at least 32 characters."
+            exit 1
+          fi
+          case "${OPERATION}" in
+            initialize)
+              if [[ -n "${ARIS_ANDROID_KEYSTORE_BASE64}" || -n "${ARIS_ANDROID_CERT_SHA256}" ]]; then
+                echo "::error::Initialization is only allowed before the ARIS keystore and certificate pin are configured."
+                exit 1
+              fi
+              ;;
+            build)
+              if [[ -z "${ARIS_ANDROID_KEYSTORE_BASE64}" || -z "${ARIS_ANDROID_CERT_SHA256}" ]]; then
+                echo "::error::Configure ARIS_ANDROID_KEYSTORE_BASE64 and ARIS_ANDROID_CERT_SHA256 before building."
+                exit 1
+              fi
+              ;;
+            *)
+              echo "::error::Unsupported signing operation."
+              exit 1
+              ;;
+          esac
+
+      - name: Prepare the ARIS signing keystore
+        env:
+          OPERATION: ${{ inputs.operation }}
+          ARIS_ANDROID_KEYSTORE_BASE64: ${{ secrets.ARIS_ANDROID_KEYSTORE_BASE64 }}
+          ARIS_ANDROID_STORE_PASSWORD: ${{ secrets.ARIS_ANDROID_STORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          signing_dir="${RUNNER_TEMP}/aris-signing"
+          mkdir -m 700 -p "${signing_dir}"
+          keystore="${signing_dir}/aris-release.p12"
+          if [[ "${OPERATION}" == "initialize" ]]; then
+            keytool -genkeypair \
+              -noprompt \
+              -storetype PKCS12 \
+              -keystore "${keystore}" \
+              -alias aris-release \
+              -keyalg RSA \
+              -keysize 3072 \
+              -validity 10000 \
+              -dname "CN=A.R.I.S. Personal" \
+              -storepass:env ARIS_ANDROID_STORE_PASSWORD \
+              -keypass:env ARIS_ANDROID_STORE_PASSWORD
+          else
+            printf '%s' "${ARIS_ANDROID_KEYSTORE_BASE64}" | base64 --decode > "${keystore}"
+          fi
+          chmod 600 "${keystore}"
+          echo "ARIS_KEYSTORE_FILE=${keystore}" >> "${GITHUB_ENV}"
+
+      - name: Verify the ARIS certificate
+        id: certificate
+        env:
+          OPERATION: ${{ inputs.operation }}
+          ARIS_ANDROID_STORE_PASSWORD: ${{ secrets.ARIS_ANDROID_STORE_PASSWORD }}
+          ARIS_ANDROID_CERT_SHA256: ${{ vars.ARIS_ANDROID_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          certificate_file="${RUNNER_TEMP}/aris-signing/aris-release.der"
+          keytool -exportcert \
+            -keystore "${ARIS_KEYSTORE_FILE}" \
+            -storetype PKCS12 \
+            -alias aris-release \
+            -storepass:env ARIS_ANDROID_STORE_PASSWORD \
+            -file "${certificate_file}" >/dev/null
+          certificate_sha256="$(sha256sum "${certificate_file}" | cut -d' ' -f1)"
+          if [[ "${OPERATION}" == "build" ]]; then
+            expected_sha256="$(printf '%s' "${ARIS_ANDROID_CERT_SHA256}" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
+            if [[ "${certificate_sha256}" != "${expected_sha256}" ]]; then
+              echo "::error::The configured ARIS certificate pin does not match the signing keystore."
+              exit 1
+            fi
+          fi
+          echo "sha256=${certificate_sha256}" >> "${GITHUB_OUTPUT}"
+          {
+            echo "## ARIS signing identity"
+            echo
+            echo "- Application ID: \`ai.openclaw.app\`"
+            echo "- Key alias: \`aris-release\`"
+            echo "- Certificate SHA-256: \`${certificate_sha256}\`"
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Upload encrypted keystore backup
+        if: success() && inputs.operation == 'initialize'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ARIS-signing-backup-encrypted
+          path: ${{ runner.temp }}/aris-signing/aris-release.p12
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+      - name: Run focused Android regression tests
+        if: inputs.operation == 'build'
+        working-directory: apps/android
+        env:
+          JAVA_HOME: ${{ steps.android.outputs.gradle-java-home }}
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon :app:testPlayDebugUnitTest \
+            --tests ai.openclaw.app.node.AndroidPermissionSnapshotTest \
+            --tests ai.openclaw.app.node.InvokeDispatcherTest \
+            --tests ai.openclaw.app.ui.InitialOnboardingLayoutTest
+          ./gradlew --no-daemon :app:testThirdPartyDebugUnitTest \
+            --tests ai.openclaw.app.node.AndroidPermissionSnapshotTest \
+            --tests ai.openclaw.app.node.InvokeDispatcherTest \
+            --tests ai.openclaw.app.ui.NotificationSettingsScreenTest
+
+      - name: Build signed Play arm64 APK
+        if: inputs.operation == 'build'
+        working-directory: apps/android
+        env:
+          JAVA_HOME: ${{ steps.android.outputs.gradle-java-home }}
+          OPENCLAW_BUILD_COMMIT: ${{ github.sha }}
+          ORG_GRADLE_PROJECT_OPENCLAW_ANDROID_STORE_FILE: ${{ runner.temp }}/aris-signing/aris-release.p12
+          ORG_GRADLE_PROJECT_OPENCLAW_ANDROID_STORE_PASSWORD: ${{ secrets.ARIS_ANDROID_STORE_PASSWORD }}
+          ORG_GRADLE_PROJECT_OPENCLAW_ANDROID_KEY_ALIAS: aris-release
+          ORG_GRADLE_PROJECT_OPENCLAW_ANDROID_KEY_PASSWORD: ${{ secrets.ARIS_ANDROID_STORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          build_timestamp="$(date -u +'%Y-%m-%dT%H:%M:%S.000Z')"
+          ./gradlew --no-daemon \
+            -ParisArm64ReleaseApk=true \
+            -PopenclawBuildCommit="${OPENCLAW_BUILD_COMMIT}" \
+            -PopenclawBuildTimestamp="${build_timestamp}" \
+            :app:assemblePlayRelease
+
+      - name: Verify APK manifest, ABI, and signature
+        if: inputs.operation == 'build'
+        id: verify-apk
+        env:
+          CERTIFICATE_SHA256: ${{ steps.certificate.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          mapfile -t apks < <(find apps/android/app/build/outputs/apk/play/release -maxdepth 1 -type f -name '*arm64-v8a*.apk' -print)
+          if [[ "${#apks[@]}" -ne 1 || ! -s "${apks[0]}" ]]; then
+            echo "::error::Expected exactly one non-empty Play arm64 release APK."
+            exit 1
+          fi
+          source_apk="${apks[0]}"
+          apk="${RUNNER_TEMP}/ARIS-v1.0.apk"
+          cp "${source_apk}" "${apk}"
+          unzip -t "${apk}" >/dev/null
+
+          application_id="$(apkanalyzer manifest application-id "${apk}")"
+          if [[ "${application_id}" != "ai.openclaw.app" ]]; then
+            echo "::error::Unexpected application ID: ${application_id}"
+            exit 1
+          fi
+          apkanalyzer manifest print "${apk}" > "${RUNNER_TEMP}/aris-merged-manifest.xml"
+          if grep -Eq 'android\.permission\.(SEND_SMS|READ_SMS|RECEIVE_SMS|RECEIVE_MMS|RECEIVE_WAP_PUSH|READ_CALL_LOG|WRITE_CALL_LOG|BIND_ACCESSIBILITY_SERVICE|BIND_NOTIFICATION_LISTENER_SERVICE)|OpenClawAccessibilityService|DeviceNotificationListenerService' "${RUNNER_TEMP}/aris-merged-manifest.xml"; then
+            echo "::error::The personal APK contains a removed sensitive feature."
+            exit 1
+          fi
+          aapt="${ANDROID_SDK_ROOT}/build-tools/37.0.0/aapt"
+          "${aapt}" dump permissions "${apk}" > "${RUNNER_TEMP}/ARIS-v1.0-permissions.txt"
+          cp "${RUNNER_TEMP}/aris-merged-manifest.xml" "${RUNNER_TEMP}/ARIS-v1.0-AndroidManifest.xml"
+
+          mapfile -t abis < <(unzip -Z1 "${apk}" | awk -F/ '$1 == "lib" && NF > 2 { print $2 }' | sort -u)
+          if [[ "${#abis[@]}" -ne 1 || "${abis[0]}" != "arm64-v8a" ]]; then
+            echo "::error::The APK does not contain only arm64-v8a native libraries."
+            exit 1
+          fi
+
+          signature_report="${RUNNER_TEMP}/aris-apk-signature.txt"
+          "${ANDROID_SDK_ROOT}/build-tools/37.0.0/apksigner" verify --verbose --print-certs "${apk}" > "${signature_report}" 2>&1
+          apk_certificate_sha256="$(awk -F': ' '/Signer #1 certificate SHA-256 digest:/ { print $2; exit }' "${signature_report}" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
+          if [[ -z "${apk_certificate_sha256}" || "${apk_certificate_sha256}" != "${CERTIFICATE_SHA256}" ]]; then
+            echo "::error::The APK signature does not match the dedicated ARIS certificate."
+            exit 1
+          fi
+
+          apk_size="$(stat -c '%s' "${apk}")"
+          echo "artifact_path=${RUNNER_TEMP}/ARIS-v1.0.apk" >> "${GITHUB_OUTPUT}"
+          {
+            echo "- Verified application ID: \`${application_id}\`"
+            echo "- ABI: \`${abis[0]}\`"
+            echo "- APK size: \`${apk_size}\` bytes"
+            echo "- Signature SHA-256: \`${apk_certificate_sha256}\`"
+            echo "- Google Play upload: not performed"
+            echo "- GitHub Release publication: not performed"
+            echo
+            echo "### Declared permissions"
+            echo
+            echo '```text'
+            cat "${RUNNER_TEMP}/ARIS-v1.0-permissions.txt"
+            echo '```'
+          } >> "${GITHUB_STEP_SUMMARY}"
+          ls -lh "${apk}"
+
+      - name: Upload signed ARIS APK
+        if: success() && steps.verify-apk.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ARIS-v1.0-arm64-release
+          path: ${{ steps.verify-apk.outputs.artifact_path }}
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0
+      - name: Upload ARIS manifest audit
+        if: success() && steps.verify-apk.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ARIS-v1.0-security-audit
+          path: |
+            ${{ runner.temp }}/ARIS-v1.0-AndroidManifest.xml
+            ${{ runner.temp }}/ARIS-v1.0-permissions.txt
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0

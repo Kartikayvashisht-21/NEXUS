@@ -1,5 +1,6 @@
 package ai.openclaw.app.node
 
+import ai.openclaw.app.SensitiveFeatureConfig
 import android.Manifest
 import android.app.Application
 import android.content.pm.PackageManager
@@ -16,6 +17,21 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class AndroidPermissionSnapshotTest {
+  @Test
+  fun notificationListenerServiceIsPresentOnlyWhenEnabledForTheBuildVariant() {
+    val app = appContext()
+    val services =
+      app.packageManager
+        .getPackageInfo(app.packageName, PackageManager.GET_SERVICES)
+        .services
+        .orEmpty()
+
+    assertEquals(
+      SensitiveFeatureConfig.notificationListenerEnabled,
+      services.any { it.name == DeviceNotificationListenerService::class.java.name },
+    )
+  }
+
   @Test
   fun gatewayPermissions_keepIndependentlyGrantableAuthoritySeparate() {
     val app = appContext()
