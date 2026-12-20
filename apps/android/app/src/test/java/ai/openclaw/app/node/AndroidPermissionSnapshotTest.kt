@@ -33,6 +33,24 @@ class AndroidPermissionSnapshotTest {
   }
 
   @Test
+  fun mergedPermissionsMatchEnabledDeviceFeatures() {
+    val app = appContext()
+    val declared =
+      app.packageManager
+        .getPackageInfo(app.packageName, PackageManager.GET_PERMISSIONS)
+        .requestedPermissions
+        .orEmpty()
+        .toSet()
+    assertEquals(SensitiveFeatureConfig.contactsEnabled, Manifest.permission.READ_CONTACTS in declared)
+    assertEquals(SensitiveFeatureConfig.contactsEnabled, Manifest.permission.WRITE_CONTACTS in declared)
+    assertEquals(SensitiveFeatureConfig.motionEnabled, Manifest.permission.ACTIVITY_RECOGNITION in declared)
+    assertTrue(Manifest.permission.READ_CALENDAR in declared)
+    assertEquals(SensitiveFeatureConfig.calendarWriteEnabled, Manifest.permission.WRITE_CALENDAR in declared)
+    assertTrue(Manifest.permission.RECORD_AUDIO in declared)
+    assertTrue(Manifest.permission.POST_NOTIFICATIONS in declared)
+  }
+
+  @Test
   fun gatewayPermissions_keepIndependentlyGrantableAuthoritySeparate() {
     val app = appContext()
     shadowOf(app.packageManager).setSystemFeature(PackageManager.FEATURE_TELEPHONY, true)
@@ -59,10 +77,10 @@ class AndroidPermissionSnapshotTest {
     assertFalse(permissions.getValue("locationBackground"))
     assertTrue(permissions.getValue("smsSend"))
     assertFalse(permissions.getValue("smsRead"))
-    assertTrue(permissions.getValue("contactsRead"))
+    assertEquals(SensitiveFeatureConfig.contactsEnabled, permissions.getValue("contactsRead"))
     assertFalse(permissions.getValue("contactsWrite"))
     assertFalse(permissions.getValue("calendarRead"))
-    assertTrue(permissions.getValue("calendarWrite"))
+    assertEquals(SensitiveFeatureConfig.calendarWriteEnabled, permissions.getValue("calendarWrite"))
   }
 
   @Test

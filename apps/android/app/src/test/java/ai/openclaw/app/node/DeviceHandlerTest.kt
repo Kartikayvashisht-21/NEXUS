@@ -1,5 +1,6 @@
 package ai.openclaw.app.node
 
+import ai.openclaw.app.SensitiveFeatureConfig
 import android.Manifest
 import android.app.Application
 import android.content.Intent
@@ -334,7 +335,16 @@ class DeviceHandlerTest {
   }
 
   @Test
-  fun handleDevicePermissions_requiresReadAndWritePermissionPairs() {
+  fun disabledFeaturesAreNotPromptable() {
+    val handler = DeviceHandler(appContext(), permissionSnapshot = { emptyPermissionSnapshot() })
+    val permissions = parsePayload(handler.handleDevicePermissions(null).payloadJson).getValue("permissions").jsonObject
+    assertEquals(SensitiveFeatureConfig.contactsEnabled, permissions.getValue("contacts").jsonObject.getValue("promptable").jsonPrimitive.boolean)
+    assertEquals(SensitiveFeatureConfig.motionEnabled, permissions.getValue("motion").jsonObject.getValue("promptable").jsonPrimitive.boolean)
+    assertEquals(SensitiveFeatureConfig.notificationListenerEnabled, permissions.getValue("notificationListener").jsonObject.getValue("promptable").jsonPrimitive.boolean)
+  }
+
+  @Test
+  fun handleDevicePermissions_requiresPermissionsSupportedByVariant() {
     val app = appContext()
     val handler = DeviceHandler(app)
     val permissionPairs =
@@ -347,14 +357,16 @@ class DeviceHandlerTest {
       shadowOf(app).denyPermissions(readPermission, writePermission)
 
       shadowOf(app).grantPermissions(readPermission)
-      assertEquals("$key read-only", "denied", permissionStatus(handler.handleDevicePermissions(null).payloadJson, key))
+      val readOnly = if (key == "calendar" && !SensitiveFeatureConfig.calendarWriteEnabled) "granted" else "denied"
+      assertEquals("$key read-only", readOnly, permissionStatus(handler.handleDevicePermissions(null).payloadJson, key))
 
       shadowOf(app).denyPermissions(readPermission)
       shadowOf(app).grantPermissions(writePermission)
       assertEquals("$key write-only", "denied", permissionStatus(handler.handleDevicePermissions(null).payloadJson, key))
 
       shadowOf(app).grantPermissions(readPermission)
-      assertEquals("$key read-write", "granted", permissionStatus(handler.handleDevicePermissions(null).payloadJson, key))
+      val expected = if (key == "contacts" && !SensitiveFeatureConfig.contactsEnabled) "denied" else "granted"
+      assertEquals("$key read-write", expected, permissionStatus(handler.handleDevicePermissions(null).payloadJson, key))
     }
   }
 

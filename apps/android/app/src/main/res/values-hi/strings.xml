@@ -9,6 +9,13 @@
     <string name="aris_state_awaiting_approval">अनुमोदन की प्रतीक्षा</string>
     <string name="aris_state_listening">सुन रहा है</string>
     <string name="aris_state_thinking">सोच रहा है</string>
+    <string name="aris_state_researching">जानकारी खोज रहा है</string>
+    <string name="aris_state_coding">कोड लिख रहा है</string>
+    <string name="aris_state_planning">योजना बना रहा है</string>
+    <string name="aris_state_creating">रचना कर रहा है</string>
+    <string name="aris_state_recalling">याद कर रहा है</string>
+    <string name="aris_state_success">उत्तर मिल गया</string>
+    <string name="aris_state_failure">अनुरोध विफल हुआ</string>
     <string name="aris_state_executing">काम कर रहा है</string>
     <string name="aris_state_speaking">बोल रहा है</string>
     <string name="aris_state_disconnected">कनेक्शन बंद है</string>

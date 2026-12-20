@@ -9,9 +9,11 @@ import ai.openclaw.app.GatewayNodesDevicesSummary
 import ai.openclaw.app.GatewaySummaryState
 import ai.openclaw.app.HomeDestination
 import ai.openclaw.app.MainViewModel
-import ai.openclaw.app.SensitiveFeatureConfig
 import ai.openclaw.app.R
+import ai.openclaw.app.SensitiveFeatureConfig
 import ai.openclaw.app.chat.ChatSessionEntry
+import ai.openclaw.app.chat.ChatTurnOutcome
+import ai.openclaw.app.chat.MessageSpeechPhase
 import ai.openclaw.app.currentAppLanguage
 import ai.openclaw.app.firstGraphemeOrNull
 import ai.openclaw.app.gatewayConnectionStatusForDisplay
@@ -106,6 +108,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.window.layout.DisplayFeature
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -451,10 +455,22 @@ private fun OverviewScreen(
   val providerRows = providerRows(providers = providers, models = models)
   val readyProviderCount = providerRows.count { it.ready }
   val unknownProviderCount = providerRows.count { it.availability == ProviderAvailability.Unknown }
-  val pendingApprovalsCount = approvalInbox.approvals.size + pendingToolCalls.size
+  val pendingApprovalsCount = approvalInbox.approvals.size
   val microphoneListening by viewModel.micIsListening.collectAsState()
   val talkListening by viewModel.talkModeListening.collectAsState()
+  val talkSpeaking by viewModel.talkModeSpeaking.collectAsState()
   val speechState by viewModel.chatMessageSpeech.collectAsState()
+  val sessionKey by viewModel.chatSessionKey.collectAsState()
+  val gatewayId by viewModel.activeGatewayStableId.collectAsState()
+  var outcome by remember(viewModel, gatewayId, sessionKey, isConnected) { mutableStateOf<ChatTurnOutcome?>(null) }
+  LaunchedEffect(viewModel, gatewayId, sessionKey, isConnected) {
+    if (!isConnected) return@LaunchedEffect
+    viewModel.chatTurnOutcomes.collectLatest {
+      outcome = it
+      delay(1_800L)
+      outcome = null
+    }
+  }
   val selectedModelRef by viewModel.chatSelectedModelRef.collectAsState()
   val defaultModelRef by viewModel.chatDefaultModelRef.collectAsState()
   val chatModels by viewModel.chatModelCatalog.collectAsState()
@@ -471,9 +487,10 @@ private fun OverviewScreen(
       gatewayConnected = isConnected,
       approvalPending = pendingApprovalsCount > 0,
       microphoneListening = microphoneListening || talkListening,
-      speechPlaying = speechState?.isActive == true,
-      toolExecuting = pendingToolCalls.isNotEmpty(),
-      agentRunning = pendingRunCount > 0,
+      speechPlaying = talkSpeaking || speechState?.phase == MessageSpeechPhase.Speaking,
+      activeTool = pendingToolCalls.lastOrNull()?.name,
+      agentRunning = pendingRunCount > 0 || speechState?.phase == MessageSpeechPhase.Preparing,
+      outcome = outcome,
     )
   val attentionRows =
     homeAttentionRows(
@@ -1332,14 +1349,13 @@ private fun SettingsShellScreen(
   val notificationForwardingEnabled by viewModel.notificationForwardingEnabled.collectAsState()
   val speakerEnabled by viewModel.speakerEnabled.collectAsState()
   val approvalInbox by viewModel.execApprovalInbox.collectAsState()
-  val pendingToolCalls by viewModel.chatPendingToolCalls.collectAsState()
   val nodesDevicesSummary by viewModel.nodesDevicesSummary.collectAsState()
   val channelsState by viewModel.channelsState.collectAsState()
   val appearanceThemeMode by viewModel.appearanceThemeMode.collectAsState()
   val providerRows = providerRows(providers = providers, models = models)
   val readyProviderCount = providerRows.count { it.ready }
   val unknownProviderCount = providerRows.count { it.availability == ProviderAvailability.Unknown }
-  val pendingApprovalsCount = approvalInbox.approvals.size + pendingToolCalls.size
+  val pendingApprovalsCount = approvalInbox.approvals.size
   val appLanguage = currentAppLanguage()
 
   SettingsRefreshOnConnect(isConnected) {

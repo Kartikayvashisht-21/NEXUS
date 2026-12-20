@@ -259,13 +259,13 @@ class DeviceHandler internal constructor(
             putPermission("read", snapshot.smsRead, smsAvailable)
           }
         }
-        putPermission("notificationListener", snapshot.notificationListener)
+        putPermission("notificationListener", snapshot.notificationListener, SensitiveFeatureConfig.notificationListenerEnabled)
         putPermission("notifications", snapshot.notifications)
         putPermission("photos", snapshot.photos, photosEnabled)
-        putPermission("contacts", snapshot.contactsRead && snapshot.contactsWrite)
-        putPermission("calendar", snapshot.calendarRead && snapshot.calendarWrite)
+        putPermission("contacts", snapshot.contactsRead && snapshot.contactsWrite, SensitiveFeatureConfig.contactsEnabled)
+        putPermission("calendar", snapshot.calendarRead && (!SensitiveFeatureConfig.calendarWriteEnabled || snapshot.calendarWrite))
         putPermission("callLog", snapshot.callLog, callLogEnabled)
-        putPermission("motion", snapshot.motion)
+        putPermission("motion", snapshot.motion, SensitiveFeatureConfig.motionEnabled)
       }
     }.toString()
   }

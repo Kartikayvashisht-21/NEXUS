@@ -240,10 +240,10 @@ class InitialOnboardingLayoutTest {
       listOf("Notifications", "Microphone", "Camera", "Location").forEach {
         composeRule.onNodeWithText(it).performScrollTo().assertIsDisplayed()
       }
-      composeRule.onNodeWithText("Contacts").assertDoesNotExist()
+      composeRule.onNodeWithText("Calendar").assertDoesNotExist()
       composeRule.onNodeWithText("Additional features").performScrollTo().performClick()
-      composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Contacts"))
-      composeRule.onNodeWithText("Contacts").assertIsDisplayed()
+      composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Calendar"))
+      composeRule.onNodeWithText("Calendar").assertIsDisplayed()
       composeRule.onNodeWithText("Continue").performClick()
       composeRule.runOnIdle {
         assertTrue(model.onboardingCompleted.value)
@@ -272,19 +272,19 @@ class InitialOnboardingLayoutTest {
       permissionsStep = true,
       afterRestoration = {
         assertDisclosure("Hide additional features", "Expanded")
-        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Contacts"))
-        composeRule.onNodeWithText("Contacts").assertIsDisplayed()
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Calendar"))
+        composeRule.onNodeWithText("Calendar").assertIsDisplayed()
         composeRule.onNodeWithText("Hide additional features").performScrollTo().performClick()
         assertDisclosure("Additional features", "Collapsed")
-        composeRule.onNodeWithText("Contacts").assertDoesNotExist()
+        composeRule.onNodeWithText("Calendar").assertDoesNotExist()
       },
     ) { _, _ ->
       assertDisclosure("Additional features", "Collapsed")
-      composeRule.onNodeWithText("Contacts").assertDoesNotExist()
+      composeRule.onNodeWithText("Calendar").assertDoesNotExist()
       composeRule.onNodeWithText("Additional features").performClick()
       assertDisclosure("Hide additional features", "Expanded")
-      composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Contacts"))
-      composeRule.onNodeWithText("Contacts").assertIsDisplayed()
+      composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Calendar"))
+      composeRule.onNodeWithText("Calendar").assertIsDisplayed()
       if (SensitiveFeatureConfig.notificationListenerEnabled) {
         composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Special access"))
         composeRule.onNodeWithText("Special access").assertIsDisplayed()
@@ -373,6 +373,8 @@ class InitialOnboardingLayoutTest {
           .fetchSemanticsNode()
           .config[SemanticsProperties.Text]
           .joinToString { it.text }
+      assertEquals(SensitiveFeatureConfig.contactsEnabled, disclosure.contains("Contacts"))
+      if (!SensitiveFeatureConfig.motionEnabled) assertFalse(disclosure.contains("Motion"))
       assertEquals(SensitiveFeatureConfig.smsEnabled, disclosure.contains("SMS"))
       assertEquals(SensitiveFeatureConfig.callLogEnabled, disclosure.contains("Call Log"))
       composeRule.onNodeWithText("Additional features").performScrollTo().performClick()
@@ -515,16 +517,17 @@ class InitialOnboardingLayoutTest {
                 Manifest.permission.CAMERA,
                 Manifest.permission.ACCESS_FINE_LOCATION,
                 Manifest.permission.ACCESS_COARSE_LOCATION,
-                Manifest.permission.READ_CONTACTS,
-                Manifest.permission.WRITE_CONTACTS,
                 Manifest.permission.READ_CALENDAR,
-                Manifest.permission.WRITE_CALENDAR,
               ),
             ),
           )
           assertEquals(permissions.size, permissions.distinct().size)
           assertFalse(permissions.contains(Manifest.permission.ACCESS_BACKGROUND_LOCATION))
           assertEquals(android.os.Build.VERSION.SDK_INT >= 33, permissions.contains(Manifest.permission.POST_NOTIFICATIONS))
+          assertEquals(SensitiveFeatureConfig.calendarWriteEnabled, permissions.contains(Manifest.permission.WRITE_CALENDAR))
+          assertEquals(SensitiveFeatureConfig.contactsEnabled, permissions.contains(Manifest.permission.READ_CONTACTS))
+          assertEquals(SensitiveFeatureConfig.contactsEnabled, permissions.contains(Manifest.permission.WRITE_CONTACTS))
+          if (!SensitiveFeatureConfig.motionEnabled) assertFalse(permissions.contains(Manifest.permission.ACTIVITY_RECOGNITION))
           assertEquals(SensitiveFeatureConfig.callLogEnabled, permissions.contains(Manifest.permission.READ_CALL_LOG))
           assertEquals(SensitiveFeatureConfig.photosEnabled, permissions.any { it in ai.openclaw.app.photoReadPermissionsForRequest() })
           assertEquals(

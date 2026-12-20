@@ -116,6 +116,14 @@ fun optionalOpenClawBuildProperty(name: String): String? =
     ?.trim()
     ?.takeIf { it.isNotEmpty() }
 
+// A separate private signer handles only the explicitly requested ARIS ARM64 intermediate.
+val arisPrepareUnsigned = optionalOpenClawBuildProperty("arisPrepareUnsigned")?.toBooleanStrict() ?: false
+if (arisPrepareUnsigned) {
+  check(arisArm64ReleaseApk && gradle.startParameter.taskNames == listOf(":app:assemblePlayRelease")) {
+    "Unsigned staging is restricted to the ARIS ARM64 PlayRelease APK."
+  }
+}
+
 val fullGitCommitPattern = Regex("^[a-f0-9]{40}$")
 val buildTimestampFormatter =
   DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ss.SSS'Z'").withZone(ZoneOffset.UTC)
@@ -747,7 +755,14 @@ tasks.matching { task -> task.name.startsWith("merge") && task.name.endsWith("As
 androidComponents {
   onVariants(selector().withBuildType("release")) { variant ->
     // Validate the selected variant graph, not task arguments that can also contain "Release".
-    variant.lifecycleTasks.registerPreBuild(validateOpenClawReleaseSigning, validateOpenClawReleaseBuildMetadata)
+    if (arisPrepareUnsigned && variant.flavorName == "play") {
+      check(listOf(androidStoreFile, androidStorePassword, androidKeyAlias, androidKeyPassword).all { it == null }) {
+        "Remove all signing properties from the ARIS assembly runner."
+      }
+      variant.lifecycleTasks.registerPreBuild(validateOpenClawReleaseBuildMetadata)
+    } else {
+      variant.lifecycleTasks.registerPreBuild(validateOpenClawReleaseSigning, validateOpenClawReleaseBuildMetadata)
+    }
     val variantName = variant.name
     val variantNameCapitalized = variantName.replaceFirstChar(Char::titlecase)
     val stripTaskName = "strip${variantNameCapitalized}DnsjavaServiceDescriptor"

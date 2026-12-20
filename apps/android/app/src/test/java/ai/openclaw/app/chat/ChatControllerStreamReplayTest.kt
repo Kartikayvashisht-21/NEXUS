@@ -9,6 +9,8 @@ import ai.openclaw.app.ui.chat.prepareChatHistory
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -175,6 +177,42 @@ class ChatControllerStreamReplayTest {
       historyGate.cancel()
     }
   }
+
+  @Test
+  @OptIn(ExperimentalCoroutinesApi::class)
+  fun ownedTerminalsNotifyOnceAndIgnoreForeignCancelledOrEmptyReplies() =
+    runTest {
+      withPendingRunReplay {
+        val seen = mutableListOf<ChatTurnOutcome>()
+        backgroundScope.launch { controller.turnOutcomes.toList(seen) }
+        runCurrent()
+        assertTrue(send("owned"))
+        val result = chatTerminalPayload(owner.sessionKey, "owned", 2, assistantText = "Done")
+        controller.handleGatewayEvent("chat", chatTerminalPayload(owner.sessionKey, "elsewhere", 1, assistantText = "Other"))
+        runCurrent()
+        assertTrue(seen.isEmpty())
+        controller.handleGatewayEvent("chat", result)
+        runCurrent()
+        controller.handleGatewayEvent("chat", result)
+        runCurrent()
+        assertEquals(listOf(ChatTurnOutcome.ReplyReceived), seen)
+      }
+      for (kind in listOf("chat-error", "chat-aborted", "chat-final", "blank-text")) {
+        withPendingRunReplay {
+          val seen = mutableListOf<ChatTurnOutcome>()
+          backgroundScope.launch { controller.turnOutcomes.toList(seen) }
+          runCurrent()
+          assertTrue(send("owned"))
+          if (kind == "blank-text") {
+            controller.handleGatewayEvent("chat", chatTerminalPayload(owner.sessionKey, "owned", 2, assistantText = "  "))
+          } else {
+            terminal("owned", kind)
+          }
+          runCurrent()
+          assertEquals(kind, if (kind == "chat-error") listOf(ChatTurnOutcome.Failed) else emptyList(), seen)
+        }
+      }
+    }
 
   @Test
   @OptIn(ExperimentalCoroutinesApi::class)

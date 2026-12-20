@@ -1,5 +1,6 @@
 package ai.openclaw.app.node
 
+import ai.openclaw.app.SensitiveFeatureConfig
 import ai.openclaw.app.gateway.InvokeResult
 import ai.openclaw.app.protocol.OpenClawCalendarCommand
 import ai.openclaw.app.protocol.OpenClawCallLogCommand
@@ -38,6 +39,7 @@ class InvokeDispatcher(
   sendSmsAvailable: () -> Boolean,
   private val readSmsAvailable: () -> Boolean,
   smsSearchPossible: () -> Boolean,
+  contactsAvailable: () -> Boolean,
   callLogAvailable: () -> Boolean,
   photosAvailable: () -> Boolean,
   installedAppsSharingEnabled: () -> Boolean,
@@ -78,6 +80,13 @@ class InvokeDispatcher(
       // Search is advertised before READ_SMS is granted so its handler can request permission.
       isAdvertised = smsSearchPossible,
     )
+  private val calendarWriteGate =
+    CommandGate(
+      { SensitiveFeatureConfig.calendarWriteEnabled },
+      nodeInvokeError("CALENDAR_READ_ONLY", "calendar changes require separate approval"),
+    )
+  private val contactsGate =
+    CommandGate(contactsAvailable, nodeInvokeError("CONTACTS_UNAVAILABLE", "contacts not available on this build"))
   private val callLogGate =
     CommandGate(callLogAvailable, nodeInvokeError("CALL_LOG_UNAVAILABLE", "call log not available on this build"))
   private val photosGate =
@@ -122,10 +131,10 @@ class InvokeDispatcher(
         notificationListenerGate,
       ),
       Command(OpenClawPhotosCommand.Latest.rawValue, photosHandler::handlePhotosLatest, photosGate),
-      Command(OpenClawContactsCommand.Search.rawValue, contactsHandler::handleContactsSearch),
-      Command(OpenClawContactsCommand.Add.rawValue, contactsHandler::handleContactsAdd),
+      Command(OpenClawContactsCommand.Search.rawValue, contactsHandler::handleContactsSearch, contactsGate),
+      Command(OpenClawContactsCommand.Add.rawValue, contactsHandler::handleContactsAdd, contactsGate),
       Command(OpenClawCalendarCommand.Events.rawValue, calendarHandler::handleCalendarEvents),
-      Command(OpenClawCalendarCommand.Add.rawValue, calendarHandler::handleCalendarAdd),
+      Command(OpenClawCalendarCommand.Add.rawValue, calendarHandler::handleCalendarAdd, calendarWriteGate),
       Command(OpenClawMotionCommand.Activity.rawValue, motionHandler::handleMotionActivity, motionActivityGate),
       Command(OpenClawMotionCommand.Pedometer.rawValue, motionHandler::handleMotionPedometer, motionPedometerGate),
       Command(OpenClawSmsCommand.Send.rawValue, smsHandler::handleSmsSend, smsSendGate),
@@ -164,7 +173,7 @@ class InvokeDispatcher(
       add(OpenClawCapability.Talk.rawValue)
       if (locationGate.isAvailable()) add(OpenClawCapability.Location.rawValue)
       if (photosGate.isAvailable()) add(OpenClawCapability.Photos.rawValue)
-      add(OpenClawCapability.Contacts.rawValue)
+      if (contactsGate.isAvailable()) add(OpenClawCapability.Contacts.rawValue)
       add(OpenClawCapability.Calendar.rawValue)
       if (motionActivityGate.isAvailable() || motionPedometerGate.isAvailable()) add(OpenClawCapability.Motion.rawValue)
       if (callLogGate.isAvailable()) add(OpenClawCapability.CallLog.rawValue)

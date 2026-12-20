@@ -1,10 +1,13 @@
 package ai.openclaw.app.node
 
+import ai.openclaw.app.SensitiveFeatureConfig
 import ai.openclaw.app.gateway.InvokeResult
 import ai.openclaw.app.gateway.testDeviceIdentityStore
+import ai.openclaw.app.protocol.OpenClawCalendarCommand
 import ai.openclaw.app.protocol.OpenClawCapability
 import ai.openclaw.app.protocol.OpenClawCallLogCommand
 import ai.openclaw.app.protocol.OpenClawCameraCommand
+import ai.openclaw.app.protocol.OpenClawContactsCommand
 import ai.openclaw.app.protocol.OpenClawDeviceCommand
 import ai.openclaw.app.protocol.OpenClawLocationCommand
 import ai.openclaw.app.protocol.OpenClawMobileUiCommand
@@ -174,9 +177,32 @@ class InvokeDispatcherTest {
     }
 
   @Test
+  fun calendarWriteIsAvailableOnlyInEnabledVariants() =
+    runTest {
+      val dispatcher = newInvokeDispatcher()
+      val add = OpenClawCalendarCommand.Add.rawValue
+      assertTrue(OpenClawCalendarCommand.Events.rawValue in dispatcher.buildInvokeCommands())
+      assertEquals(SensitiveFeatureConfig.calendarWriteEnabled, add in dispatcher.buildInvokeCommands())
+      if (!SensitiveFeatureConfig.calendarWriteEnabled) {
+        assertEquals("CALENDAR_READ_ONLY", dispatcher.handleInvoke(add, null).error?.code)
+      }
+    }
+
+  @Test
+  fun disabledContactsCannotBeAdvertisedOrInvoked() =
+    runTest {
+      val dispatcher = newInvokeDispatcher(contactsAvailable = false)
+      assertFalse(dispatcher.buildCapabilities().contains(OpenClawCapability.Contacts.rawValue))
+      for (command in listOf(OpenClawContactsCommand.Search, OpenClawContactsCommand.Add)) {
+        assertFalse(dispatcher.buildInvokeCommands().contains(command.rawValue))
+        assertEquals("CONTACTS_UNAVAILABLE", dispatcher.handleInvoke(command.rawValue, null).error?.code)
+      }
+    }
+
+  @Test
   fun notificationCommandsAreNotAdvertisedWhenListenerFeatureIsUnavailable() =
     runTest {
-      val dispatcher = newInvokeDispatcher(notificationListenerAvailable = false)
+      val dispatcher = newInvokeDispatcher(notificationListenerAvailable = { false })
 
       assertFalse(dispatcher.buildInvokeCommands().contains(OpenClawNotificationsCommand.List.rawValue))
       assertFalse(dispatcher.buildInvokeCommands().contains(OpenClawNotificationsCommand.Actions.rawValue))
@@ -319,6 +345,7 @@ internal fun newInvokeDispatcher(
   readSmsAvailable: Boolean = false,
   smsFeatureEnabled: Boolean = true,
   smsTelephonyAvailable: Boolean = true,
+  contactsAvailable: Boolean = true,
   callLogAvailable: Boolean = false,
   photosAvailable: Boolean = true,
   installedAppsSharingEnabled: Boolean = true,
@@ -367,6 +394,7 @@ internal fun newInvokeDispatcher(
     sendSmsAvailable = { sendSmsAvailable },
     readSmsAvailable = { readSmsAvailable },
     smsSearchPossible = smsSearchPossible,
+    contactsAvailable = { contactsAvailable },
     callLogAvailable = { callLogAvailable },
     photosAvailable = { photosAvailable },
     installedAppsSharingEnabled = { installedAppsSharingEnabled },

@@ -9,6 +9,13 @@
     <string name="aris_state_awaiting_approval" tools:ignore="MissingTranslation">Awaiting approval</string>
     <string name="aris_state_listening" tools:ignore="MissingTranslation">Listening</string>
     <string name="aris_state_thinking" tools:ignore="MissingTranslation">Thinking</string>
+    <string name="aris_state_researching" tools:ignore="MissingTranslation">Researching</string>
+    <string name="aris_state_coding" tools:ignore="MissingTranslation">Coding</string>
+    <string name="aris_state_planning" tools:ignore="MissingTranslation">Planning</string>
+    <string name="aris_state_creating" tools:ignore="MissingTranslation">Creating</string>
+    <string name="aris_state_recalling" tools:ignore="MissingTranslation">Recalling</string>
+    <string name="aris_state_success" tools:ignore="MissingTranslation">Reply received</string>
+    <string name="aris_state_failure" tools:ignore="MissingTranslation">Request failed</string>
     <string name="aris_state_executing" tools:ignore="MissingTranslation">Executing</string>
     <string name="aris_state_speaking" tools:ignore="MissingTranslation">Speaking</string>
     <string name="aris_state_disconnected" tools:ignore="MissingTranslation">Disconnected</string>

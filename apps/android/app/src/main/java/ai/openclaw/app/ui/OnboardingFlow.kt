@@ -2988,7 +2988,12 @@ private enum class PermissionRowId(
   Location(nativeText("Location"), nativeText("Read this phone's location"), Icons.Default.LocationOn, listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)),
   Photos(nativeText("Photos"), nativeText("Read recent photos and media"), Icons.Default.Image),
   Contacts(nativeText("Contacts"), nativeText("Find people and contact details"), Icons.Default.Person, requiredContactPermissions),
-  Calendar(nativeText("Calendar"), nativeText("Read and update events"), Icons.Default.CalendarMonth, requiredCalendarPermissions),
+  Calendar(
+    nativeText("Calendar"),
+    if (SensitiveFeatureConfig.calendarWriteEnabled) nativeText("Read and update events") else nativeText("Read Calendar"),
+    Icons.Default.CalendarMonth,
+    requiredCalendarPermissions,
+  ),
   Notifications(nativeText("Notifications"), nativeText("Show OpenClaw alerts"), Icons.Default.Notifications),
   NotificationListener(nativeText("Notification listener"), nativeText("Read selected app notifications"), Icons.Default.Sensors),
   Motion(nativeText("Motion"), nativeText("Share steps and activity"), Icons.Default.Sensors, listOf(Manifest.permission.ACTIVITY_RECOGNITION)),
@@ -3047,7 +3052,11 @@ internal fun canFinishOnboarding(
     }
 
 private val requiredContactPermissions = listOf(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS)
-private val requiredCalendarPermissions = listOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
+private val requiredCalendarPermissions =
+  buildList {
+    add(Manifest.permission.READ_CALENDAR)
+    if (SensitiveFeatureConfig.calendarWriteEnabled) add(Manifest.permission.WRITE_CALENDAR)
+  }
 
 internal fun initialDeviceCapabilityEnabled(
   savedCapabilityEnabled: Boolean,
@@ -3117,7 +3126,7 @@ private fun rememberPermissionState(
     )
   }
   val photosAvailable = SensitiveFeatureConfig.photosEnabled
-  val motionAvailable = remember(context) { hasMotionCapabilities(context) }
+  val motionAvailable = remember(context) { SensitiveFeatureConfig.motionEnabled && hasMotionCapabilities(context) }
   val smsAvailable =
     remember(context) {
       SensitiveFeatureConfig.smsEnabled &&
@@ -3263,7 +3272,7 @@ private fun rememberPermissionState(
         }
       },
       if (photosAvailable) PermissionRowModel(PermissionRowId.Photos, photosGranted) else null,
-      PermissionRowModel(PermissionRowId.Contacts, contactsGranted),
+      if (SensitiveFeatureConfig.contactsEnabled) PermissionRowModel(PermissionRowId.Contacts, contactsGranted) else null,
       PermissionRowModel(PermissionRowId.Calendar, calendarGranted),
       PermissionRowModel(PermissionRowId.Notifications, notificationsGranted),
       if (SensitiveFeatureConfig.notificationListenerEnabled) {

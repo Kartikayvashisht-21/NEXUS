@@ -49,11 +49,14 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
@@ -206,6 +209,8 @@ private class ChatMetadataRefresh(
   var job: Job? = null
   var statusRequested = false
 }
+
+internal enum class ChatTurnOutcome { ReplyReceived, Failed }
 
 class ChatController internal constructor(
   private val scope: CoroutineScope,
@@ -562,6 +567,10 @@ class ChatController internal constructor(
 
   private val _isCreatingSession = MutableStateFlow(false)
   val isCreatingSession: StateFlow<Boolean> = _isCreatingSession.asStateFlow()
+
+  // Transient presentation only. Never replay an old result to another screen or retain reply text.
+  private val _turnOutcomes = MutableSharedFlow<ChatTurnOutcome>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+  internal val turnOutcomes = _turnOutcomes.asSharedFlow()
 
   private val _errorText = MutableStateFlow<NativeText?>(null)
   val errorText: StateFlow<String?> = _errorText.resolveOptionalNativeText()
@@ -6996,6 +7005,18 @@ class ChatController internal constructor(
             publishRunPresentation()
             refreshCurrentHistoryBestEffort(purpose = HistoryRefreshPurpose.RestoreSession)
             return
+          }
+          // Only an owned, deduplicated terminal can complete the visible local turn.
+          if (runId != null && isOwned) {
+            val reply = payload["message"].asObjectOrNull()
+            val stopReason = reply?.get("stopReason").asStringOrNull()
+            when {
+              state == "error" -> _turnOutcomes.tryEmit(ChatTurnOutcome.Failed)
+              !terminalHasAssistantMessage || reply == null || stopReason == "aborted" -> Unit
+              isChatToolError(reply) || stopReason == "error" -> _turnOutcomes.tryEmit(ChatTurnOutcome.Failed)
+              !parseAssistantDeltaText(payload).isNullOrBlank() -> _turnOutcomes.tryEmit(ChatTurnOutcome.ReplyReceived)
+              else -> Unit
+            }
           }
           if (state == "error" && (isPending || ownsDiagnostic)) {
             updateLocalizedErrorText(payload["errorMessage"].asStringOrNull()?.let(::verbatimText) ?: nativeText("Chat failed"))

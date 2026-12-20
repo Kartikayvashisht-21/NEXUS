@@ -1079,12 +1079,13 @@ class NodeRuntime internal constructor(
       sendSmsAvailable = { SensitiveFeatureConfig.smsEnabled && sms.canSendSms() },
       readSmsAvailable = { SensitiveFeatureConfig.smsEnabled && sms.canReadSms() },
       smsSearchPossible = { SensitiveFeatureConfig.smsEnabled && sms.hasTelephonyFeature() },
+      contactsAvailable = { SensitiveFeatureConfig.contactsEnabled },
       callLogAvailable = { SensitiveFeatureConfig.callLogEnabled },
       photosAvailable = { SensitiveFeatureConfig.photosEnabled },
       installedAppsSharingEnabled = { installedAppsSharingEnabled.value },
       debugBuild = { BuildConfig.DEBUG },
-      motionActivityAvailable = { motionHandler.isActivityAvailable() },
-      motionPedometerAvailable = { motionHandler.isPedometerAvailable() },
+      motionActivityAvailable = { SensitiveFeatureConfig.motionEnabled && motionHandler.isActivityAvailable() },
+      motionPedometerAvailable = { SensitiveFeatureConfig.motionEnabled && motionHandler.isPedometerAvailable() },
       mobileUiAvailable = {
         SensitiveFeatureConfig.accessibilityControlEnabled && mobileUiHandler.isConnected.value
       },

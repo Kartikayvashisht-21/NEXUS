@@ -82,11 +82,11 @@ internal fun readAndroidPermissionSnapshot(
       Build.VERSION.SDK_INT < 33 ||
         context.hasPermission(Manifest.permission.POST_NOTIFICATIONS),
     photos = photosEnabled && hasPhotoReadPermission(context),
-    contactsRead = context.hasPermission(Manifest.permission.READ_CONTACTS),
-    contactsWrite = context.hasPermission(Manifest.permission.WRITE_CONTACTS),
+    contactsRead = SensitiveFeatureConfig.contactsEnabled && context.hasPermission(Manifest.permission.READ_CONTACTS),
+    contactsWrite = SensitiveFeatureConfig.contactsEnabled && context.hasPermission(Manifest.permission.WRITE_CONTACTS),
     calendarRead = context.hasPermission(Manifest.permission.READ_CALENDAR),
-    calendarWrite = context.hasPermission(Manifest.permission.WRITE_CALENDAR),
+    calendarWrite = SensitiveFeatureConfig.calendarWriteEnabled && context.hasPermission(Manifest.permission.WRITE_CALENDAR),
     callLog = callLogEnabled && context.hasPermission(Manifest.permission.READ_CALL_LOG),
-    motion = context.hasPermission(Manifest.permission.ACTIVITY_RECOGNITION),
+    motion = SensitiveFeatureConfig.motionEnabled && context.hasPermission(Manifest.permission.ACTIVITY_RECOGNITION),
   )
 }

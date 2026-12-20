@@ -42,6 +42,8 @@ permissions:
 jobs:
   build:
     name: Build and verify ARIS APK
+    # A personal ARM64 candidate already runs targeted tests in the release workflow.
+    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[aris-release]')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
