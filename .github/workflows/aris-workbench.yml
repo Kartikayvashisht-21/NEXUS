@@ -1,0 +1,55 @@
+name: ARIS Workbench
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/aris-workbench.yml', 'aris-lite/**']
+  workflow_dispatch:
+    inputs:
+      task:
+        description: Public change request. Leave blank for a smoke test. Never include credentials.
+        type: string
+        required: false
+      model:
+        description: Gemini model ID
+        type: string
+        default: gemini-3.1-flash-lite
+permissions:
+  contents: read
+jobs:
+  candidate:
+    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: aris-lite
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: aris-lite
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Check Gemini configuration
+        env:
+          CONFIGURED: ${{ secrets.GEMINI_API_KEY != '' }}
+        run: echo "Gemini configured = $CONFIGURED" >> "$GITHUB_STEP_SUMMARY"
+      - run: $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - run: python3 verify.py
+      - name: Generate proposed edit
+        env:
+          TASK: ${{ inputs.task }}
+          MODEL: ${{ inputs.model }}
+          GEMINI_API_KEY: ${{ inputs.task && secrets.GEMINI_API_KEY || '' }}
+        run: python3 propose.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: review-patch
+          path: aris-lite/review.patch
+      - run: bash build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: test-only-apk
+          path: aris-lite/candidate.apk
