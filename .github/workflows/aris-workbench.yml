@@ -1,5 +1,8 @@
 name: ARIS Workbench
 on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/aris-workbench.yml', 'aris-lite/**']
   workflow_dispatch:
     inputs:
       task:
@@ -29,13 +32,17 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Check Gemini configuration
+        env:
+          CONFIGURED: ${{ secrets.GEMINI_API_KEY != '' }}
+        run: echo "Gemini configured = $CONFIGURED" >> "$GITHUB_STEP_SUMMARY"
+      - run: $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
       - run: python3 verify.py
       - name: Generate proposed edit
         env:
           TASK: ${{ inputs.task }}
           MODEL: ${{ inputs.model }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_API_KEY: ${{ inputs.task && secrets.GEMINI_API_KEY || '' }}
         run: python3 propose.py
       - uses: actions/upload-artifact@v4
         with:
