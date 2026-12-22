@@ -47,7 +47,7 @@ public class Main extends Activity {
  for(String s:new String[]{"WhatsApp","SMS","Call","Clear"})share(tools,button(s,v->action(s)),s.equals("WhatsApp")?4:2);
  LinearLayout row=layout(false);frame.addView(row);input=edit("Ask A.R.I.S. …");input.setMaxLines(3);share(row,input,7);TextView send=button("Send",v->send());send.setBackground(plate(cyan));send.setTextColor(bg);share(row,send,2);
  speech=new TextToSpeech(this,s->ready=s==TextToSpeech.SUCCESS);
- bubble("Welcome, Kartikay. Open Setup to connect Gemini. Tap the ring to dictate, or draft a message below and select WhatsApp or SMS. Try: open camera, navigate Shimla, or write a draft and tap WhatsApp to pick a contact.",false);restore();}
+ int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY); String greeting = (hour < 12) ? "Good morning" : (hour < 17) ? "Good afternoon" : "Good evening"; bubble(greeting + ", Kartikay. Open Setup to connect Gemini. Tap the ring to dictate, or draft a message below and select WhatsApp or SMS. Try: open camera, navigate Shimla, or write a draft and tap WhatsApp to pick a contact.",false);restore();}
  void bubble(String s,boolean me){TextView t=text((me?"YOU":"A.R.I.S.")+"\n"+s,16,me?cyan:light);t.setTextIsSelectable(true);t.setPadding(d(14),d(11),d(14),d(11));t.setBackground(plate(me?0xff103338:card));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(me?d(26):0,d(6),me?0:d(14),d(5));feed.addView(t,lp);scroll.post(()->scroll.fullScroll(130));}
  void toast(String s){Toast.makeText(this,s,1).show();}
  public static class Quick extends android.service.quicksettings.TileService{
@@ -155,11 +155,61 @@ public class Main extends Activity {
  JSONArray a=new JSONObject(raw.toString()).optJSONArray("candidates");if(a==null||a.length()==0)throw new Fail("No answer returned.");JSONArray parts=a.getJSONObject(0).getJSONObject("content").getJSONArray("parts");StringBuilder out=new StringBuilder();for(int i=0;i<parts.length();i++){JSONObject p=parts.getJSONObject(i);if(!p.optBoolean("thought"))out.append(p.optString("text",""));}if(out.length()==0)throw new Fail("No text returned.");return out.toString();
  }finally{c.disconnect();}}
  protected void onDestroy(){serial++;if(speech!=null)speech.shutdown();super.onDestroy();}
+ String pat="";
+ boolean posting;
+ final String repo="Kartikayvashisht-21/NEXUS";
+ final String flow="/actions/workflows/aris-workbench.yml";
+ JSONObject github(String path,String data,String token)throws Exception{
+ HttpURLConnection c=(HttpURLConnection)new URL("https://api.github.com/repos/"+repo+path).openConnection();
+ try{c.setInstanceFollowRedirects(false);c.setConnectTimeout(12000);c.setReadTimeout(22000);
+ c.setRequestProperty("Accept","application/vnd.github+json");c.setRequestProperty("X-GitHub-Api-Version","2026-03-10");
+ if(!token.isEmpty())c.setRequestProperty("Authorization","Bearer "+token);
+ if(data!=null){c.setRequestMethod("POST");c.setDoOutput(true);c.setRequestProperty("Content-Type","application/json");
+ try(OutputStream o=c.getOutputStream()){o.write(data.getBytes("UTF-8"));}}
+ int s=c.getResponseCode();if(s<200||s>=300)throw new Fail("GitHub "+s+" • Check access, token expiry or workflow settings.");
+ if(s==204)return new JSONObject();
+ StringBuilder b=new StringBuilder();try(BufferedReader r=new BufferedReader(new InputStreamReader(c.getInputStream(),"UTF-8"))){String x;while((x=r.readLine())!=null)b.append(x);}
+ return new JSONObject(b.toString());}finally{c.disconnect();}}
+ void browse(String p){try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/"+repo+p)));}catch(Exception e){toast("Open GitHub in browser");}}
  void developer(){
- String repo="https://github.com/Kartikayvashisht-21/NEXUS";
- String[] labels={"Run build or propose change","View workflow runs","Review pull requests","Configure repository secrets"};
- String[] paths={"/actions/workflows/aris-workbench.yml","/actions","/pulls","/settings/secrets/actions"};
- new AlertDialog.Builder(this).setTitle("NEXUS • GitHub").setItems(labels,(z,i)->{
- try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(repo+paths[i])));}catch(Exception e){toast("Open GitHub in your browser");}
- }).setNegativeButton("Close",null).show();}
+ LinearLayout l=layout(true);l.setPadding(d(12),0,d(12),d(8));ScrollView sv=new ScrollView(this);sv.addView(l);
+ TextView report=text("",15,cyan);l.addView(report);
+ EditText task=edit("Describe one small Java change");task.setMinLines(2);task.setMaxLines(5);
+ EditText auth=edit(pat.isEmpty()?"GitHub token • session only":"Connected token • blank keeps it");auth.setInputType(129);auth.setSingleLine();auth.setImportantForAutofill(2);auth.setSaveEnabled(false);
+ AlertDialog dialog=new AlertDialog.Builder(this).setTitle("NEXUS  /  Workbench").setView(sv).setNegativeButton("Close",null).create();
+ dialog.getWindow().addFlags(8192);
+ SharedPreferences prefs=getSharedPreferences("workbench",0);
+ Runnable poll=new Runnable(){
+ public void run(){if(!dialog.isShowing()||isDestroyed())return;
+ long id=prefs.getLong("run",0);report.setText("Checking GitHub…");
+ new Thread(()->{try{
+ JSONObject j=github(id==0?flow+"/runs?per_page=1":"/actions/runs/"+id,null,"");
+ if(id==0)j=j.getJSONArray("workflow_runs").getJSONObject(0);
+ long rid=j.getLong("id");String s=j.getString("status");boolean done=s.equals("completed");
+ String summary="Run "+rid+"  •  "+(done?j.optString("conclusion"):s);
+ if(!"success".equals(j.optString("conclusion"))){
+ try{JSONArray jobs=github("/actions/runs/"+rid+"/jobs",null,"").getJSONArray("jobs");
+ if(jobs.length()>0){JSONArray steps=jobs.getJSONObject(0).getJSONArray("steps");for(int i=0;i<steps.length();i++){JSONObject step=steps.getJSONObject(i);if("failure".equals(step.optString("conclusion"))||"in_progress".equals(step.optString("status"))){String name=step.getString("name");summary+="\n"+name;
+ if(done)summary+=name.contains("proposed")?" • Verify model, quota and task scope.":name.contains("build")?" • Inspect compiler errors before retrying.":" • Check the failed step in GitHub.";break;}}} }catch(Exception ignored){}}
+ String result=summary;runOnUiThread(()->{if(!dialog.isShowing()||id!=prefs.getLong("run",0))return;
+ report.setText(result);report.setTag(rid);if(!done)report.postDelayed(this,15000);});
+ }catch(Exception e){runOnUiThread(()->report.setText("Status unavailable • open GitHub"));}}).start();}};
+ l.addView(button("View run & test downloads ↗",v->{Long id=(Long)report.getTag();browse(id==null?flow:"/actions/runs/"+id);}));
+ l.addView(text("Test APKs use temporary keys. Keep your installed app. Tasks and build logs may be public.",13,muted));
+ l.addView(task);l.addView(auth);
+ l.addView(text("Use a fine-grained GitHub token for NEXUS only, Actions read/write. Never put secrets in a task.",13,muted));
+ l.addView(button("Review build request",v->{
+ String q=task.getText().toString().trim();String t=auth.length()==0?pat:auth.getText().toString().trim();
+ if(posting)return;
+ if(!t.startsWith("github_pat_")||q.isEmpty()||q.contains("github_pat_")||q.contains("AIza")){toast("Check task and fine-grained token");return;}
+ new AlertDialog.Builder(this).setTitle("Send task to GitHub and Gemini?").setMessage(q+"\n\nUses API quota. No automatic merge.").setNegativeButton("Cancel",null).setPositiveButton("Run",(z,i)->{
+ if(posting)return;posting=true;report.setText("Submitting…");auth.setText("");
+ new Thread(()->{try{
+ JSONObject j=github(flow+"/dispatches",new JSONObject().put("ref","main").put("inputs",new JSONObject().put("task",q)).toString(),t);
+ long id=j.optLong("workflow_run_id",0);prefs.edit().putLong("run",id).apply();
+ runOnUiThread(()->{posting=false;pat=t;auth.setHint("Token in memory");task.setText("");report.setTag(null);report.removeCallbacks(poll);poll.run();toast("Build requested");});
+ }catch(Exception e){runOnUiThread(()->{posting=false;toast(e instanceof Fail?e.getMessage():"Check Actions before retrying.");});}}).start();}).show();}));
+ l.addView(button("Forget token & tracked run",v->{if(posting)return;pat="";prefs.edit().clear().apply();dialog.dismiss();}));
+ l.addView(button("Manual run on GitHub ↗",v->browse(flow)));
+ dialog.setOnDismissListener(z->report.removeCallbacks(poll));dialog.show();poll.run();}
 }
