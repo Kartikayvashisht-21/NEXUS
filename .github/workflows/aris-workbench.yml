@@ -2,7 +2,7 @@ name: ARIS Workbench
 on:
   push:
     branches: [main]
-    paths: ['.github/workflows/aris-workbench.yml', 'aris-lite/**']
+    paths: [".github/workflows/aris-workbench.yml", "aris-lite/**"]
   workflow_dispatch:
     inputs:
       task:
@@ -32,23 +32,21 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Check Gemini configuration
-        env:
-          CONFIGURED: ${{ secrets.GEMINI_API_KEY != '' }}
-        run: echo "Gemini configured = $CONFIGURED" >> "$GITHUB_STEP_SUMMARY"
       - run: $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
       - run: python3 verify.py
-      - name: Generate proposed edit
+      - name: Generate proposed edit and retry compiler failures
         env:
           TASK: ${{ inputs.task }}
           MODEL: ${{ inputs.model }}
           GEMINI_API_KEY: ${{ inputs.task && secrets.GEMINI_API_KEY || '' }}
-        run: python3 propose.py
+        run: python3 retry.py
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: review-patch
-          path: aris-lite/review.patch
-      - run: bash build.sh
+          path: |
+            aris-lite/review.patch
+            aris-lite/attempts.txt
       - uses: actions/upload-artifact@v4
         with:
           name: test-only-apk
