@@ -2,6 +2,7 @@
 set -eu
 B=${BT:-$ANDROID_HOME/build-tools/35.0.0}
 A=${SDK:-$ANDROID_HOME/platforms/android-35/android.jar}
+rm -rf obj candidate.apk candidate.apk.idsig
 mkdir -p obj
 "$B/aapt" package -f -M AndroidManifest.xml -S res -I "$A" -F obj/base.apk
 if [ -n "${ECJ:-}" ]; then

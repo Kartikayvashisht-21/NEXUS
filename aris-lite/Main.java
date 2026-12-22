@@ -30,9 +30,9 @@ public class Main extends Activity {
  Ring(){super(Main.this);setContentDescription("Voice input");setOnClickListener(v->listen());}
  protected void onDraw(Canvas c){
  float x=getWidth()/2f,y=getHeight()/2f,r=y*.77f;long ms=SystemClock.uptimeMillis();
- p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(d(1));p.setColor(0xff274460);c.drawCircle(x,y,r*1.17f,p);
+ p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(d(1));p.setColor(0xff274460);c.drawCircle(x,y,r*1.17f,p);float sweep=busy?240:0;if(listening)sweep=105;if(ready&&speech!=null&&speech.isSpeaking())sweep=170+100*(float)Math.sin(ms*.013);
  c.save();c.rotate(ms/(busy?4f:38f)%360,x,y);
- p.setShader(new SweepGradient(x,y,new int[]{cyan,0xff608fff,0xffbe8aff,0xffff759d,cyan},null));p.setStrokeWidth(d(4));c.drawCircle(x,y,r,p);p.setStrokeWidth(d(1));c.drawArc(x-r*.82f,y-r*.82f,x+r*.82f,y+r*.82f,20,237,false,p);c.restore();p.setShader(null);p.setStrokeWidth(d(3));p.setStrokeCap(Paint.Cap.ROUND);p.setColor(cyan);
+ p.setShader(new SweepGradient(x,y,new int[]{cyan,0xff608fff,0xffbe8aff,0xffff759d,cyan},null));p.setStrokeWidth(d(4));c.drawCircle(x,y,r,p);if(sweep>0){p.setShader(null);p.setColor(light);p.setStrokeWidth(d(6));c.drawArc(x-r,y-r,x+r,y+r,0,sweep,false,p);}c.restore();p.setShader(null);p.setStrokeWidth(d(3));p.setStrokeCap(Paint.Cap.ROUND);p.setColor(cyan);
  for(int i=-2;i<=2;i++){float h=r*(.33f-.09f*Math.abs(i))*(busy?(float)(1+.5*Math.sin(i+ms*.012)):1);c.drawLine(x+i*d(6),y-h,x+i*d(6),y+h,p);}postInvalidateDelayed(busy?34:85);}
  }
  public void onCreate(Bundle b){super.onCreate(b);
@@ -40,14 +40,14 @@ public class Main extends Activity {
  LinearLayout frame=layout(true);frame.setPadding(d(12),d(6),d(12),d(10));root.addView(frame,-1,-1);setContentView(root);
  LinearLayout top=layout(false);frame.addView(top);share(top,text("A.R.I.S.",23,light),4);
  share(top,button("Voice off",v->{sound=!sound;((TextView)v).setText(sound?"Voice on":"Voice off");if(!sound&&speech!=null)speech.stop();}),3);share(top,button("Setup",v->setup()),2);
- frame.addView(new Ring(),-1,d(112));state=text("NEXUS   /   TAP RING TO SPEAK",12,cyan);state.setGravity(17);frame.addView(state);
+ frame.addView(new Ring(),-1,d(112));state=text("SETUP REQUIRED   /   TAP RING TO SPEAK",12,cyan);state.setGravity(17);frame.addView(state);
  scroll=new ScrollView(this);feed=layout(true);scroll.addView(feed);frame.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
  TextView dev=button("NEXUS  /  Developer tools",v->developer());frame.addView(dev,-1,d(38));
  LinearLayout tools=layout(false);frame.addView(tools);
  for(String s:new String[]{"WhatsApp","SMS","Call","Clear"})share(tools,button(s,v->action(s)),s.equals("WhatsApp")?4:2);
  LinearLayout row=layout(false);frame.addView(row);input=edit("Ask A.R.I.S. …");input.setMaxLines(3);share(row,input,7);TextView send=button("Send",v->send());send.setBackground(plate(cyan));send.setTextColor(bg);share(row,send,2);
  speech=new TextToSpeech(this,s->ready=s==TextToSpeech.SUCCESS);
- bubble("Welcome, Kartikay. Open Setup to connect Gemini. Tap the ring to dictate, or draft a message below and select WhatsApp or SMS. Try: open camera, navigate Shimla, or write a draft and tap WhatsApp to pick a contact.",false);restore();}
+ int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY); String greeting = (hour < 12) ? "Good morning" : (hour < 17) ? "Good afternoon" : "Good evening"; bubble(greeting + ", Sir. Open Setup to connect Gemini. Tap the ring to dictate, or draft a message below and select WhatsApp or SMS. Try: open camera, navigate Shimla, or write a draft and tap WhatsApp to pick a contact.",false);restore();}
  void bubble(String s,boolean me){TextView t=text((me?"YOU":"A.R.I.S.")+"\n"+s,16,me?cyan:light);t.setTextIsSelectable(true);t.setPadding(d(14),d(11),d(14),d(11));t.setBackground(plate(me?0xff103338:card));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(me?d(26):0,d(6),me?0:d(14),d(5));feed.addView(t,lp);scroll.post(()->scroll.fullScroll(130));}
  void toast(String s){Toast.makeText(this,s,1).show();}
  public static class Quick extends android.service.quicksettings.TileService{
@@ -101,8 +101,8 @@ public class Main extends Activity {
  if(a.equals("navigate")&&!rest.isEmpty())intent=new Intent(Intent.ACTION_VIEW,Uri.parse("geo:0,0?q="+Uri.encode(rest)));
  if(intent==null)return false;try{startActivity(intent);}catch(Exception e){toast("No compatible app");}return true;}
  String target="";
- void listen(){try{if(speech!=null)speech.stop();startActivityForResult(new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,"free_form"),17);}catch(Exception e){toast("Install or enable voice recognition first.");}}
- protected void onActivityResult(int r,int result,Intent data){super.onActivityResult(r,result,data);if(r>=41&&r<=43&&result==RESULT_OK){picked(r,data);return;}if(r==17&&result==RESULT_OK&&data!=null){ArrayList<String>a=data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);if(a!=null&&!a.isEmpty())input.setText(a.get(0));}}
+ boolean listening;void listen(){if(busy)return;try{listening=true;state.setText("VOICE INPUT");if(speech!=null)speech.stop();startActivityForResult(new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,"free_form"),17);}catch(Exception e){listening=false;state.setText("VOICE UNAVAILABLE");toast("Install or enable voice recognition first.");}}
+ protected void onActivityResult(int r,int result,Intent data){super.onActivityResult(r,result,data);if(r==17){listening=false;state.setText(result==RESULT_OK?"REVIEW DRAFT":"VOICE CANCELLED");}if(r>=41&&r<=43&&result==RESULT_OK){picked(r,data);return;}if(r==17&&result==RESULT_OK&&data!=null){ArrayList<String>a=data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);if(a!=null&&!a.isEmpty())input.setText(a.get(0));}}
  void action(String type){
  if(type.equals("Clear")){serial++;busy=false;feed.removeAllViews();history=new JSONArray();store();input.setText("");state.setText(key.isEmpty()?"NO KEY":"READY");if(speech!=null)speech.stop();return;}
  if(target.isEmpty()){pick(type);return;}String number=target;target="";review(type,"",number);}
@@ -136,10 +136,10 @@ public class Main extends Activity {
  String server=host,token=key,id=model,previous=history.toString();int job=++serial;input.setText("");bubble(q,true);busy=true;state.setText("THINKING …");
  new Thread(()->{try{
  JSONArray h=new JSONArray(previous);h.put(turn("user",q));
- JSONObject data=new JSONObject().put("contents",h).put("system_instruction",new JSONObject().put("parts",turn("user","You are A.R.I.S., Autonomous Reasoning and Intelligence System, Kartikay Vashisht's NEXUS personal assistant. Be calm, concise and witty. Reply in the user's language including Hinglish. Help with coding, planning and drafts. Never claim access to the device or to have performed actions.").getJSONArray("parts")));
- String reply=request(id,token,data,server);h.put(turn("model",reply));while(h.length()>12){h.remove(0);h.remove(0);}
- runOnUiThread(()->{if(job!=serial)return;busy=false;history=h;store();state.setText("READY   /   TAP RING TO SPEAK");bubble(reply,false);if(sound&&ready)speech.speak(reply.substring(0,Math.min(reply.length(),3900)),0,null,"aris");});
- }catch(Exception ex){String error=ex instanceof Fail?ex.getMessage():"Check connection or response. Retry.";runOnUiThread(()->{if(job!=serial)return;busy=false;state.setText("REQUEST FAILED");bubble(error,false);if(input.length()==0)input.setText(q);});}}).start();}
+ JSONObject data=new JSONObject().put("contents",h).put("system_instruction",new JSONObject().put("parts",turn("user","You are A.R.I.S., Autonomous Reasoning and Intelligence System, Kartikay Vashisht's NEXUS personal assistant. Address Kartikay as Sir. Be warm, professional, concise and occasionally witty. Reply in the user's language including Hinglish. Help with coding, planning and drafts. Never claim access to the device or to have performed actions.").getJSONArray("parts")));
+ final String reply=request(id,token,data,server);h.put(turn("model",reply));while(h.length()>12){h.remove(0);h.remove(0);}
+ runOnUiThread(()->{if(job!=serial)return;busy=false;history=h;store();state.setText(server.isEmpty()?"GEMINI • REPLY RECEIVED":"OPENCLAW • REPLY RECEIVED");bubble(reply,false);if(sound&&ready)speech.speak(reply.substring(0,Math.min(reply.length(),3900)),0,null,"aris");});
+ }catch(Exception ex){String error=ex instanceof Fail?ex.getMessage():"Check internet, service access and model ID, then retry.";runOnUiThread(()->{if(job!=serial)return;busy=false;state.setText("REQUEST FAILED");bubble(error,false);if(input.length()==0)input.setText(q);});}}).start();}
  static class Fail extends Exception{Fail(String s){super(s);}}
  String request(String m,String token,JSONObject data,String server)throws Exception{
  boolean gateway=!server.isEmpty();
@@ -155,11 +155,61 @@ public class Main extends Activity {
  JSONArray a=new JSONObject(raw.toString()).optJSONArray("candidates");if(a==null||a.length()==0)throw new Fail("No answer returned.");JSONArray parts=a.getJSONObject(0).getJSONObject("content").getJSONArray("parts");StringBuilder out=new StringBuilder();for(int i=0;i<parts.length();i++){JSONObject p=parts.getJSONObject(i);if(!p.optBoolean("thought"))out.append(p.optString("text",""));}if(out.length()==0)throw new Fail("No text returned.");return out.toString();
  }finally{c.disconnect();}}
  protected void onDestroy(){serial++;if(speech!=null)speech.shutdown();super.onDestroy();}
+ String pat="";
+ boolean posting;
+ final String repo="Kartikayvashisht-21/NEXUS";
+ final String flow="/actions/workflows/aris-workbench.yml";
+ JSONObject github(String path,String data,String token)throws Exception{
+ HttpURLConnection c=(HttpURLConnection)new URL("https://api.github.com/repos/"+repo+path).openConnection();
+ try{c.setInstanceFollowRedirects(false);c.setConnectTimeout(12000);c.setReadTimeout(22000);
+ c.setRequestProperty("Accept","application/vnd.github+json");c.setRequestProperty("X-GitHub-Api-Version","2026-03-10");
+ if(!token.isEmpty())c.setRequestProperty("Authorization","Bearer "+token);
+ if(data!=null){c.setRequestMethod("POST");c.setDoOutput(true);c.setRequestProperty("Content-Type","application/json");
+ try(OutputStream o=c.getOutputStream()){o.write(data.getBytes("UTF-8"));}}
+ int s=c.getResponseCode();if(s<200||s>=300)throw new Fail("GitHub "+s+" • Check access, token expiry or workflow settings.");
+ if(s==204)return new JSONObject();
+ StringBuilder b=new StringBuilder();try(BufferedReader r=new BufferedReader(new InputStreamReader(c.getInputStream(),"UTF-8"))){String x;while((x=r.readLine())!=null)b.append(x);}
+ return new JSONObject(b.toString());}finally{c.disconnect();}}
+ void browse(String p){try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/"+repo+p)));}catch(Exception e){toast("Open GitHub in browser");}}
  void developer(){
- String repo="https://github.com/Kartikayvashisht-21/NEXUS";
- String[] labels={"Run build or propose change","View workflow runs","Review pull requests","Configure repository secrets"};
- String[] paths={"/actions/workflows/aris-workbench.yml","/actions","/pulls","/settings/secrets/actions"};
- new AlertDialog.Builder(this).setTitle("NEXUS • GitHub").setItems(labels,(z,i)->{
- try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(repo+paths[i])));}catch(Exception e){toast("Open GitHub in your browser");}
- }).setNegativeButton("Close",null).show();}
+ LinearLayout l=layout(true);l.setPadding(d(12),0,d(12),d(8));ScrollView sv=new ScrollView(this);sv.addView(l);
+ TextView report=text("",15,cyan);l.addView(report);
+ EditText task=edit("Describe one small Java change");task.setMinLines(2);task.setMaxLines(5);
+ EditText auth=edit(pat.isEmpty()?"GitHub token • session only":"Connected token • blank keeps it");auth.setInputType(129);auth.setSingleLine();auth.setImportantForAutofill(2);auth.setSaveEnabled(false);
+ AlertDialog dialog=new AlertDialog.Builder(this).setTitle("NEXUS  /  Workbench 0.7").setView(sv).setNegativeButton("Close",null).create();
+ dialog.getWindow().addFlags(8192);
+ SharedPreferences prefs=getSharedPreferences("workbench",0);
+ Runnable poll=new Runnable(){
+ public void run(){if(!dialog.isShowing()||isDestroyed())return;
+ long id=prefs.getLong("run",0);report.setText("Checking GitHub…");
+ new Thread(()->{try{
+ JSONObject j=github(id==0?flow+"/runs?per_page=1":"/actions/runs/"+id,null,"");
+ if(id==0)j=j.getJSONArray("workflow_runs").getJSONObject(0);
+ long rid=j.getLong("id");String s=j.getString("status");boolean done=s.equals("completed");
+ String summary="Run "+rid+"  •  "+(done?j.optString("conclusion"):s);
+ if(!"success".equals(j.optString("conclusion"))){
+ try{JSONArray jobs=github("/actions/runs/"+rid+"/jobs",null,"").getJSONArray("jobs");
+ if(jobs.length()>0){JSONArray steps=jobs.getJSONObject(0).getJSONArray("steps");for(int i=0;i<steps.length();i++){JSONObject step=steps.getJSONObject(i);if("failure".equals(step.optString("conclusion"))||"in_progress".equals(step.optString("status"))){String name=step.getString("name");summary+="\n"+name;
+ if(done)summary+=name.contains("proposed")?" • Verify model, quota and task scope.":name.contains("build")?" • Inspect compiler errors before retrying.":" • Check the failed step in GitHub.";break;}}} }catch(Exception ignored){}}
+ String result=summary;runOnUiThread(()->{if(!dialog.isShowing()||id!=prefs.getLong("run",0))return;
+ report.setText(result);report.setTag(rid);if(!done)report.postDelayed(this,12000);});
+ }catch(Exception e){runOnUiThread(()->report.setText("Status unavailable • open GitHub"));}}).start();}};
+ l.addView(button("View run & test downloads ↗",v->{Long id=(Long)report.getTag();browse(id==null?flow:"/actions/runs/"+id);}));
+ l.addView(text("Test APKs use temporary keys. Keep your installed app. Tasks and build logs may be public.",13,muted));
+ l.addView(task);l.addView(auth);
+ l.addView(text("Use a fine-grained GitHub token for NEXUS only, Actions read/write. Never put secrets in a task.",13,muted));
+ l.addView(button("Review build request",v->{
+ String q=task.getText().toString().trim();String t=auth.length()==0?pat:auth.getText().toString().trim();
+ if(posting)return;
+ if(!t.startsWith("github_pat_")||q.isEmpty()||q.contains("github_pat_")||q.contains("AIza")){toast("Check task and fine-grained token");return;}
+ new AlertDialog.Builder(this).setTitle("Send task to GitHub and Gemini?").setMessage(q+"\n\nMay use up to 3 Gemini requests including compiler repairs. No automatic merge.").setNegativeButton("Cancel",null).setPositiveButton("Run",(z,i)->{
+ if(posting)return;posting=true;report.setText("Submitting…");auth.setText("");
+ new Thread(()->{try{
+ JSONObject j=github(flow+"/dispatches",new JSONObject().put("ref","main").put("inputs",new JSONObject().put("task",q)).toString(),t);
+ long id=j.optLong("workflow_run_id",0);prefs.edit().putLong("run",id).apply();
+ runOnUiThread(()->{posting=false;pat=t;auth.setHint("Session token active");task.setText("");report.setTag(null);report.removeCallbacks(poll);poll.run();toast("Build requested");});
+ }catch(Exception e){runOnUiThread(()->{posting=false;toast(e instanceof Fail?e.getMessage():"Check Actions before retrying.");});}}).start();}).show();}));
+ l.addView(button("Forget token & tracked run",v->{if(posting)return;pat="";prefs.edit().clear().apply();dialog.dismiss();}));
+ l.addView(button("Manual run on GitHub ↗",v->browse(flow)));
+ dialog.setOnDismissListener(z->report.removeCallbacks(poll));dialog.show();poll.run();}
 }
