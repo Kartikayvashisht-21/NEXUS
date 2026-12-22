@@ -1,0 +1,9 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.astris.arislite" android:versionCode="4" android:versionName="0.4">
+<uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
+<uses-permission android:name="android.permission.INTERNET"/>
+<queries><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent></queries>
+<application android:icon="@drawable/orbit" android:label="A.R.I.S. Lite" android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.NoActionBar">
+<service android:name=".Main$Quick" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE" android:exported="true" android:icon="@drawable/orbit" android:label="A.R.I.S."><intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>
+<activity android:name=".Main" android:exported="true" android:windowSoftInputMode="adjustResize" android:screenOrientation="portrait">
+<intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
+</application></manifest>
