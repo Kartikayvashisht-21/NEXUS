@@ -1226,6 +1226,7 @@ private fun GatewayPrerequisites(onOpenSetupGuide: () -> Unit) {
       title = nativeString("Phone can reach the Gateway"),
       body = nativeString("Use the same network, or a secure remote Gateway URL."),
     )
+    ArisContactActions()
     Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
       TextButton(onClick = onOpenSetupGuide) {
         Icon(imageVector = Icons.Default.Link, contentDescription = null, modifier = Modifier.size(16.dp))
