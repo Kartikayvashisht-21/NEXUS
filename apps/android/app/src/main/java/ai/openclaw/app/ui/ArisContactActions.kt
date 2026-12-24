@@ -5,7 +5,6 @@ import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.provider.ContactsContract.CommonDataKinds.Phone
-import android.telephony.PhoneNumberUtils
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -48,8 +47,7 @@ internal fun ArisContactActions() {
         require(uri != null && uri.scheme == "content" && uri.authority == "com.android.contacts")
         context.contentResolver.query(uri, arrayOf(Phone.DISPLAY_NAME, Phone.NUMBER), null, null, null)?.use { cursor ->
           if (!cursor.moveToFirst()) return@use null
-          val number = PhoneNumberUtils.normalizeNumber(cursor.getString(1).orEmpty())
-          if (!number.matches(Regex("[+]?[0-9]{3,15}"))) return@use null
+          val number = arisDialNumber(cursor.getString(1).orEmpty()) ?: return@use null
           cursor.getString(0).orEmpty() to number
         }
       }.getOrNull()
@@ -92,4 +90,9 @@ internal fun ArisContactActions() {
       confirmButton = { TextButton(onClick = { close() }) { Text("Cancel") } },
     )
   }
+}
+
+internal fun arisDialNumber(raw: String): String? {
+  val number = raw.filterNot { it.isWhitespace() || it in "().-" }
+  return number.takeIf { it.matches(Regex("[+]?[0-9]{3,15}")) }
 }

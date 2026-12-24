@@ -955,6 +955,15 @@ class InitialOnboardingLayoutTest {
   }
 
   @Test
+  fun contactActionsRejectServiceCodesAndExtensions() {
+    assertEquals("+919876543210", arisDialNumber("+91 (98765) 43210"))
+    assertEquals("01234567", arisDialNumber("0123-4567"))
+    listOf("", "+", "*123#", "123,123", "123;456", "123 ext 42", "1234567890123456").forEach {
+      assertTrue(arisDialNumber(it) == null)
+    }
+  }
+
+  @Test
   fun defaultFontKeepsGatewayContentAndActionsVisible() {
     var manualSetupClicked = false
     setContent(fontScale = 1f, viewportHeight = 720.dp) {
@@ -966,6 +975,7 @@ class InitialOnboardingLayoutTest {
     }
 
     composeRule.onNodeWithText("Android setup guide").assertIsDisplayed()
+    composeRule.onNodeWithText("Call or message a contact").assertHasClickAction()
     composeRule.onNodeWithText("Scan QR or setup code").assertIsDisplayed()
     composeRule.onNodeWithText("Set up manually").assertIsDisplayed().performClick()
     assertTrue(manualSetupClicked)
