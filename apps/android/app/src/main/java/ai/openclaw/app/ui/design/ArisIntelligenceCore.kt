@@ -27,14 +27,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -190,143 +188,61 @@ private fun rememberArisCoreAnimationsEnabled(): Boolean {
   return rememberSystemAnimationsEnabled() && resumed && !powerSaveMode
 }
 
-private val arisSpectrum =
-  listOf(
-    Color(0xFF33ECFF),
-    Color(0xFF448AFF),
-    Color(0xFF6851FF),
-    Color(0xFFA660FF),
-    Color(0xFFFB58D0),
-    Color(0xFFFFB438),
-    Color(0xFFFFDF65),
-    Color(0xFF35E8A0),
-    Color(0xFF33ECFF),
-  )
-
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawArisCore(
   timeSeconds: Double,
   state: ArisCoreState,
 ) {
-  val phase = (timeSeconds * state.motionScale).toFloat()
-  val center = Offset(size.width / 2f, size.height / 2f)
-  val radius = size.minDimension * 0.29f
-  val opacity = state.brightness
-  // Hold the status color steady while the spectrum moves around it.
-  val hue = (state.hueOffset + 360f + 4f * sin(phase)) % 360f
-  val cyan = Color.hsv(hue, 0.76f, 1f)
-  val violet = Color.hsv((hue + 66f) % 360f, 0.72f, 0.96f)
-  val magenta = Color.hsv((hue + 132f) % 360f, 0.72f, 0.98f)
-  val silver = Color(0xFFE9F7FF)
-
-  drawCircle(
-    brush =
-      Brush.radialGradient(
-        colors = listOf(cyan.copy(alpha = 0.28f * opacity), violet.copy(alpha = 0.05f * opacity), Color.Transparent),
-        center = center,
-        radius = radius * 1.72f,
-      ),
-    radius = radius * 1.72f,
-    center = center,
-  )
-
-  for (ring in 0..2) {
-    val ringPhase = phase * (if (ring == 1) -0.75f else 0.55f) + ring * 53f
-    withTransform({
-      rotate(ringPhase, pivot = center)
-      if (ring == 1) scale(0.9f, 0.56f, pivot = center)
-    }) {
-      drawOval(
-        brush =
-          Brush.sweepGradient(
-            colors =
-              listOf(
-                Color.Transparent,
-                cyan.copy(alpha = 0.62f * opacity),
-                silver.copy(alpha = 0.72f * opacity),
-                violet.copy(alpha = 0.5f * opacity),
-                Color.Transparent,
-              ),
-            center = center,
-          ),
-        topLeft = Offset(center.x - radius * 1.52f, center.y - radius * 0.43f),
-        size = Size(radius * 3.04f, radius * 0.86f),
-        style = Stroke(width = radius * 0.025f),
-      )
+  val t = (timeSeconds * state.motionScale % (PI * 200)).toFloat()
+  val r = size.minDimension * .345f
+  if (r <= 0f) return
+  val c = center
+  val light = Color.hsv(state.hueOffset, .66f, 1f)
+  val blue = Color.hsv((state.hueOffset + 41f) % 360f, .92f, 1f)
+  val a = state.brightness
+  val tau = (2 * PI).toFloat()
+  val breath = .98f + .036f * sin(3f * t)
+  drawCircle(Brush.radialGradient(listOf(light.copy(alpha = .52f * a), blue.copy(alpha = .23f * a), Color.Transparent), c, 1.44f * r), 1.44f * r)
+  val ticks = if (r < 60f) 24 else 120
+  repeat(ticks) { i ->
+    val angle = tau * i / ticks + .12f * t
+    val unit = Offset(cos(angle), sin(angle))
+    val major = i % 5 == 0
+    drawLine(light.copy(alpha = a * if (major) .82f else .32f), c + unit * (r * 1.29f),
+      c + unit * (r * if (major) 1.38f else 1.32f), r * .007f)
+  }
+  repeat(3) { i ->
+    val sizeR = r * (1.13f + i * .045f)
+    drawArc(if (i == 1) blue else light, 120f * i + t * (if (i == 1) -41f else 26f),
+      64f + 21f * sin(t + i), false, c - Offset(sizeR, sizeR), Size(sizeR * 2, sizeR * 2),
+      alpha = .84f * a, style = Stroke(r * .013f))
+  }
+  // Project a rippling spherical lattice, rotating the meridians around two axes.
+  val bands = if (r < 60f) 6 else 32
+  val samples = if (r < 60f) 16 else 72
+  val tilt = .47f + .29f * sin(t * .6f)
+  val ct = cos(tilt)
+  val st = sin(tilt)
+  val path = Path()
+  repeat(bands) { j ->
+    path.reset()
+    val longitude = tau * j / bands + .56f * t
+    for (k in 0..samples) {
+      val lat = (k.toFloat() / samples - .5f) * tau * .5f
+      val twist = longitude + .62f * sin(3f * lat + 1.2f * t)
+      val wave = breath + .07f * sin(5f * twist + lat * 6f - t * 3f)
+      val x = cos(lat) * cos(twist) * wave
+      val z = cos(lat) * sin(twist) * wave
+      val y = sin(lat) * wave
+      val depth = z * ct + y * st
+      val perspective = r / (1f - .15f * depth)
+      val point = c + Offset(x, y * ct - z * st) * perspective
+      if (k == 0) path.moveTo(point.x, point.y) else path.lineTo(point.x, point.y)
+      if (k % 4 == 2 && depth > 0f) {
+        drawCircle(light, r * (.006f + .009f * depth), point, alpha = a * .86f)
+      }
     }
+    drawPath(path, if (j % 3 == 0) light else blue, alpha = a * (.28f + .18f * cos(longitude)), style = Stroke(r * .008f))
   }
-
-  drawCircle(
-    brush =
-      Brush.radialGradient(
-        colors =
-          listOf(
-            silver.copy(alpha = 0.96f * opacity),
-            cyan.copy(alpha = 0.9f * opacity),
-            violet.copy(alpha = 0.8f * opacity),
-            Color(0xFF090D1A).copy(alpha = 0.96f * opacity),
-          ),
-        center = Offset(center.x - radius * 0.28f, center.y - radius * 0.34f),
-        radius = radius * 1.48f,
-      ),
-    radius = radius,
-    center = center,
-  )
-
-  drawCircle(
-    brush =
-      Brush.radialGradient(
-        colors = listOf(Color.Transparent, Color(0xFF030712).copy(alpha = 0.72f * opacity)),
-        center = center,
-        radius = radius,
-      ),
-    radius = radius,
-    center = center,
-    style = Stroke(width = radius * 0.085f),
-  )
-
-  withTransform({ rotate((phase * 22f) % 360f, pivot = center) }) {
-    drawCircle(
-      brush = Brush.sweepGradient(arisSpectrum, center),
-      radius = radius * 1.04f,
-      center = center,
-      alpha = if (state == ArisCoreState.Ready) 0.92f else 0.55f * opacity,
-      style = Stroke(width = radius * 0.052f),
-    )
-  }
-
-  val orbitingParticleCount = if (radius < 20.dp.toPx()) 12 else 48
-  for (index in 0 until orbitingParticleCount) {
-    val fraction = index.toFloat() / orbitingParticleCount
-    val angle = fraction * (2f * PI.toFloat()) + phase * (if (index % 2 == 0) 0.28f else -0.2f)
-    val orbitalRadius = radius * (1.14f + 0.2f * sin(angle * 2.4f + index))
-    val particle = Offset(
-      x = center.x + cos(angle) * orbitalRadius,
-      y = center.y + sin(angle) * orbitalRadius * 0.72f,
-    )
-    val particleHue = (hue + fraction * 360f + phase * 10f) % 360f
-    val particleSize = radius * (0.012f + (index % 4) * 0.003f)
-    drawCircle(
-      color = Color.hsv(particleHue, 0.54f, 1f, alpha = (0.38f + (index % 3) * 0.18f) * opacity),
-      radius = particleSize,
-      center = particle,
-    )
-  }
-
-  val energyPath =
-    Path().apply {
-      moveTo(center.x - radius * 0.68f, center.y + radius * 0.1f)
-      cubicTo(
-        center.x - radius * 0.12f,
-        center.y - radius * 0.62f,
-        center.x + radius * 0.14f,
-        center.y + radius * 0.62f,
-        center.x + radius * 0.7f,
-        center.y - radius * 0.12f,
-      )
-    }
-  drawPath(
-    path = energyPath,
-    brush = Brush.linearGradient(listOf(cyan.copy(alpha = 0.05f * opacity), silver.copy(alpha = 0.64f * opacity), magenta.copy(alpha = 0.08f * opacity))),
-    style = Stroke(width = radius * 0.022f),
-  )
+  val pulse = r * (.26f + .04f * sin(t * 5f))
+  drawCircle(Brush.radialGradient(listOf(Color.White, light, blue.copy(alpha = .4f), Color.Transparent), c, pulse), pulse, alpha = a)
 }

@@ -31,7 +31,8 @@ import ai.openclaw.app.ui.design.ClawSecondaryButton
 import ai.openclaw.app.ui.design.ClawTextField
 import ai.openclaw.app.ui.design.ClawTheme
 import ai.openclaw.app.ui.design.MascotMood
-import ai.openclaw.app.ui.design.OpenClawMascot
+import ai.openclaw.app.ui.design.ArisIntelligenceCore
+import ai.openclaw.app.ui.design.ArisCoreState
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -1035,42 +1036,32 @@ internal fun WelcomeScreen(
   modifier: Modifier = Modifier,
 ) {
   OnboardingIntroScreen(
-    title = nativeString("Welcome to OpenClaw"),
-    subtitle = nativeString("Turn this device into a secure OpenClaw node for chat, voice, camera, and device tools."),
+    title = "Welcome back, Kartikay",
+    subtitle = "A.R.I.S.   /   NEXUS   •   ASTRIS",
     mark = { WelcomeLogo(mood = mascotMood, announceLogo = true) },
     modifier = modifier,
     actions = {
       ClawPrimaryButton(text = nativeString("Continue"), onClick = onConnect, modifier = Modifier.onboardingActionButton())
     },
   ) {
-    WelcomeChecklist()
+    ArisBriefingButton()
     Spacer(modifier = Modifier.height(16.dp))
     SecurityNotice()
   }
 }
 
 @Composable
+@Suppress("UNUSED_PARAMETER")
 private fun WelcomeLogo(
   mood: MascotMood,
   // Only the welcome hero announces the logo; status/error reuses are
   // decorative and must stay silent for TalkBack.
   announceLogo: Boolean = false,
 ) {
-  Surface(
+  ArisIntelligenceCore(
+    state = ArisCoreState.Ready,
     modifier = Modifier.size(OnboardingHeroMarkSize),
-    shape = CircleShape,
-    color = ClawTheme.colors.surfaceRaised,
-    contentColor = Color.Unspecified,
-    border = BorderStroke(1.dp, ClawTheme.colors.border),
-  ) {
-    Box(modifier = Modifier.fillMaxSize().padding(12.dp), contentAlignment = Alignment.Center) {
-      OpenClawMascot(
-        contentDescription = if (announceLogo) nativeString("OpenClaw logo") else null,
-        modifier = Modifier.fillMaxSize(),
-        mood = mood,
-      )
-    }
-  }
+  )
 }
 
 @Composable
@@ -1121,28 +1112,6 @@ private fun OnboardingIntroScreen(
 }
 
 @Composable
-private fun WelcomeChecklist() {
-  ClawPanel(contentPadding = PaddingValues(18.dp), color = ClawTheme.colors.surfaceRaised) {
-    Column(verticalArrangement = Arrangement.spacedBy(13.dp)) {
-      WelcomeChecklistRow(icon = Icons.Default.Link, text = nativeString("Connect to your Gateway"))
-      WelcomeChecklistRow(icon = Icons.Default.Security, text = nativeString("Choose device permissions"))
-      WelcomeChecklistRow(icon = Icons.Default.CheckCircle, text = nativeString("Use OpenClaw from your phone"))
-    }
-  }
-}
-
-@Composable
-private fun WelcomeChecklistRow(
-  icon: ImageVector,
-  text: String,
-) {
-  Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-    Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(18.dp), tint = ClawTheme.colors.text)
-    Text(text = text, style = ClawTheme.type.section, color = ClawTheme.colors.text)
-  }
-}
-
-@Composable
 private fun SecurityNotice() {
   ClawPanel(contentPadding = PaddingValues(18.dp), color = ClawTheme.colors.surfaceRaised) {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
@@ -1150,7 +1119,7 @@ private fun SecurityNotice() {
       Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(text = nativeString("Security notice"), style = ClawTheme.type.section, color = ClawTheme.colors.text)
         Text(
-          text = nativeString("The connected OpenClaw agent can use device capabilities you enable. Continue only if you trust the Gateway and agent you connect to."),
+          text = "A.R.I.S. can use the device permissions you grant. Pair only with a gateway you trust.",
           style = ClawTheme.type.body,
           color = ClawTheme.colors.textMuted,
         )
@@ -1169,9 +1138,9 @@ internal fun GatewaySetupScreen(
   val context = LocalContext.current
   val uriHandler = LocalUriHandler.current
   OnboardingIntroScreen(
-    title = nativeString("Connect Gateway"),
-    subtitle = nativeString("Scan a QR code or use the setup code from your OpenClaw Gateway."),
-    mark = { ClawIconBadge(Icons.Default.QrCode2, size = OnboardingHeroMarkSize, iconSize = 40.dp, color = ClawTheme.colors.surfaceRaised) },
+    title = "Connect to NEXUS",
+    subtitle = "Pair with your NEXUS Gateway for AI chat and voice.",
+    mark = { ArisIntelligenceCore(ArisCoreState.Ready, Modifier.size(OnboardingHeroMarkSize)) },
     modifier = modifier,
     onBack = onBack,
     actions = {
@@ -1220,7 +1189,7 @@ private fun GatewayPrerequisites(onOpenSetupGuide: () -> Unit) {
     )
     GatewayPrerequisiteRow(
       title = nativeString("Access to the Gateway device"),
-      body = nativeString("Have a terminal open on the device running OpenClaw."),
+      body = "Keep your gateway running on a trusted device.",
     )
     GatewayPrerequisiteRow(
       title = nativeString("Phone can reach the Gateway"),
@@ -1233,6 +1202,7 @@ private fun GatewayPrerequisites(onOpenSetupGuide: () -> Unit) {
         Text(text = nativeString("Android setup guide"), style = ClawTheme.type.label)
       }
     }
+    ArisBriefingButton()
     ArisContactActions()
   }
 }

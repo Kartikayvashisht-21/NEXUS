@@ -908,6 +908,15 @@ class InitialOnboardingLayoutTest {
   }
 
   @Test
+  fun briefingRestrictsArticleLinksAndRemovesDuplicates() {
+    val entry = "<item><title>Hill &amp; Valley - News</title><source>News</source><link>https://news.google.com/rss/articles/1</link></item>"
+    val bad = "<item><title>Unsafe</title><link>https://news.google.com.example.org/</link></item>"
+    val result = arisStories("<rss><channel>$entry$bad$entry</channel></rss>".byteInputStream())
+    assertEquals("Hill & Valley", result.single().title)
+    assertEquals("News", result.single().source)
+  }
+
+  @Test
   fun defaultFontKeepsWelcomeContentAndActionVisible() {
     var connectClicked = false
     setContent(fontScale = 1f, viewportHeight = 720.dp) {
