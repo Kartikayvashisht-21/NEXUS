@@ -57,6 +57,7 @@ jobs:
         working-directory: apps/android
         env:
           OPENCLAW_TYPOGRAPHY_PROOF_DIR: ${{ runner.temp }}/aris-brand-proof
+          JAVA_TOOL_OPTIONS: "-Drobolectric.dependency.repo.url=https://repo.maven.apache.org/maven2"
           JAVA_HOME: ${{ steps.android.outputs.gradle-java-home }}
         run: |
           set -euo pipefail
