@@ -784,6 +784,7 @@ private fun OverviewPrimaryPanel(
         ClawSecondaryButton(text = nativeString("Talk"), icon = Icons.Outlined.MicNone, onClick = onOpenChat, modifier = Modifier.weight(1f))
         ClawSecondaryButton(text = nativeString("New chat"), onClick = onNewChat, modifier = Modifier.weight(1f))
       }
+      ArisStandaloneButton()
       ArisBriefingButton()
       ArisContactActions()
       if (!isConnected) {

@@ -1044,6 +1044,7 @@ internal fun WelcomeScreen(
       ClawPrimaryButton(text = nativeString("Continue"), onClick = onConnect, modifier = Modifier.onboardingActionButton())
     },
   ) {
+    ArisStandaloneButton()
     ArisBriefingButton()
     Spacer(modifier = Modifier.height(16.dp))
     SecurityNotice()
@@ -1202,6 +1203,7 @@ private fun GatewayPrerequisites(onOpenSetupGuide: () -> Unit) {
         Text(text = nativeString("Android setup guide"), style = ClawTheme.type.label)
       }
     }
+    ArisStandaloneButton()
     ArisBriefingButton()
     ArisContactActions()
   }
