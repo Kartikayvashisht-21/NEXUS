@@ -26,14 +26,14 @@ import androidx.compose.ui.platform.LocalContext
 
 // Only the selected phone row is granted by Android. Never include it in an agent prompt.
 @Composable
-internal fun ArisContactActions() {
+internal fun ArisContactActions(initialDraft: String = "") {
   val context = LocalContext.current
   var recipient by remember { mutableStateOf<Pair<String, String>?>(null) }
-  var draft by remember { mutableStateOf("") }
+  var draft by remember(initialDraft) { mutableStateOf(initialDraft) }
   fun warn(message: String) = Toast.makeText(context, message, Toast.LENGTH_LONG).show()
   fun close() {
     recipient = null
-    draft = ""
+    draft = initialDraft
   }
   fun launch(intent: Intent) {
     runCatching { context.startActivity(intent) }

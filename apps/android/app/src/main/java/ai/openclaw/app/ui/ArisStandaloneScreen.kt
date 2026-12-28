@@ -2,6 +2,8 @@ package ai.openclaw.app.ui
 
 import ai.openclaw.app.NodeApp
 import ai.openclaw.app.standalone.ArisChatException
+import ai.openclaw.app.standalone.ArisAction
+import ai.openclaw.app.standalone.ArisActions
 import ai.openclaw.app.standalone.ArisDirectChat
 import ai.openclaw.app.standalone.ArisTurn
 import ai.openclaw.app.ui.design.ArisCoreState
@@ -9,6 +11,8 @@ import ai.openclaw.app.ui.design.ArisIntelligenceCore
 import ai.openclaw.app.ui.design.ClawPrimaryButton
 import android.app.Activity
 import android.content.Intent
+import android.provider.CalendarContract
+import java.time.OffsetDateTime
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -26,6 +30,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -58,6 +63,7 @@ private const val modelName = "aris.standalone.model"
 private const val memoryName = "aris.standalone.memory"
 private const val historyName = "aris.standalone.history"
 private const val skillName = "aris.standalone.skill"
+private const val tokenName = "aris.standalone.githubToken"
 
 @Composable
 internal fun ArisStandaloneButton() {
@@ -76,6 +82,11 @@ internal fun ArisStandaloneScreen(onGatewayMode: () -> Unit) {
   var skill by remember { mutableStateOf(prefs.getString(skillName).orEmpty()) }
   var useSkill by remember { mutableStateOf(false) }
   var review by remember { mutableStateOf(false) }
+  var research by remember { mutableStateOf(false) }
+  var code by remember { mutableStateOf(false) }
+  var token by remember { mutableStateOf(prefs.getString(tokenName).orEmpty()) }
+  var proposed by remember { mutableStateOf<ArisAction?>(null) }
+  var contactRequest by remember { mutableStateOf<ArisAction?>(null) }
   var history by remember { mutableStateOf(ArisDirectChat.readHistory(prefs.getString(historyName))) }
   var draft by remember { mutableStateOf("") }
   var pending by remember { mutableStateOf<String?>(null) }
@@ -98,9 +109,14 @@ internal fun ArisStandaloneScreen(onGatewayMode: () -> Unit) {
     }
   }
 
+  fun saveTurns(vararg turns: ArisTurn) {
+    history = ArisDirectChat.boundedHistory(history + turns)
+    prefs.putString(historyName, ArisDirectChat.writeHistory(history))
+  }
+
   fun send() {
     val prompt = draft.trim()
-    if (pending != null || prompt.isBlank()) return
+    if (pending != null || proposed != null || prompt.isBlank()) return
     if (key.isBlank()) { settings = true; return }
     error = null
     pending = prompt
@@ -110,8 +126,9 @@ internal fun ArisStandaloneScreen(onGatewayMode: () -> Unit) {
         val contextMemory = if (useSkill && skill.isNotBlank()) {
           "Selected user-authored skill:\n${skill.take(3000)}\nSaved memory:\n$memory"
         } else memory
-        val first = ArisDirectChat.generate(key, model, history, prompt, contextMemory)
-        val reply = if (review) {
+        val initial = ArisDirectChat.answer(key, model, history, prompt, contextMemory, actions = !research && !code, research = research, code = code)
+        val first = initial.text
+        val reply = if (review && !research && !code && initial.action == null) {
           try {
             ArisDirectChat.generate(
               key, model, emptyList(),
@@ -126,8 +143,8 @@ internal fun ArisStandaloneScreen(onGatewayMode: () -> Unit) {
             first
           }
         } else first
-        history = ArisDirectChat.boundedHistory(history + ArisTurn("user", prompt) + ArisTurn("model", reply))
-        prefs.putString(historyName, ArisDirectChat.writeHistory(history))
+        saveTurns(ArisTurn("user", prompt), ArisTurn("model", reply))
+        proposed = initial.action
       } catch (e: CancellationException) {
         throw e
       } catch (e: ArisChatException) {
@@ -151,8 +168,8 @@ internal fun ArisStandaloneScreen(onGatewayMode: () -> Unit) {
           Text("A.R.I.S.", style = MaterialTheme.typography.headlineSmall)
           Text("Direct mode · Gemini", style = MaterialTheme.typography.labelMedium)
         }
-        TextButton(enabled = pending == null, onClick = { settings = true }) { Text("Settings") }
-        TextButton(enabled = pending == null, onClick = onGatewayMode) { Text("Gateway") }
+        TextButton(enabled = pending == null && proposed == null, onClick = { settings = true }) { Text("Settings") }
+        TextButton(enabled = pending == null && proposed == null, onClick = onGatewayMode) { Text("Gateway") }
       }
       ArisIntelligenceCore(
         state = if (pending != null) ArisCoreState.Thinking else if (error != null) ArisCoreState.Failure else ArisCoreState.Ready,
@@ -173,12 +190,18 @@ internal fun ArisStandaloneScreen(onGatewayMode: () -> Unit) {
           Text("Use skill")
         }
       }
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(checked = research, onCheckedChange = { research = it; if (it) code = false }, enabled = pending == null && proposed == null)
+        Text("Research")
+        Checkbox(checked = code, onCheckedChange = { code = it; if (it) research = false }, enabled = pending == null && proposed == null)
+        Text("Code test")
+      }
       if (history.isEmpty() && pending == null) Text("Ask me anything. Your recent conversation stays encrypted on this device.")
       LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth(), state = listState, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         items(history) { turn ->
           Column {
             Text(if (turn.role == "user") "You" else "ARIS", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-            Text(turn.text, style = MaterialTheme.typography.bodyMedium)
+            SelectionContainer { Text(turn.text, style = MaterialTheme.typography.bodyMedium) }
           }
         }
         pending?.let { prompt -> item { Text("You: $prompt\n\nARIS is thinking…") } }
@@ -194,12 +217,13 @@ internal fun ArisStandaloneScreen(onGatewayMode: () -> Unit) {
             voice.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM))
           }.onFailure { error = "Speech recognition is not available on this device." }
         }) { Text("Voice") }
-        ClawPrimaryButton(text = "Send", onClick = { send() }, modifier = Modifier.weight(1f), enabled = pending == null && draft.isNotBlank())
+        ClawPrimaryButton(text = "Send", onClick = { send() }, modifier = Modifier.weight(1f), enabled = pending == null && proposed == null && draft.isNotBlank())
       }
     }
   }
   if (settings) {
     var newKey by remember { mutableStateOf(key) }
+    var newToken by remember { mutableStateOf(token) }
     var newModel by remember { mutableStateOf(model) }
     var newMemory by remember { mutableStateOf(memory) }
     var newSkill by remember { mutableStateOf(skill) }
@@ -210,18 +234,21 @@ internal fun ArisStandaloneScreen(onGatewayMode: () -> Unit) {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
           Text("Your API key is stored in encrypted Android preferences. Messages and saved memory are sent to Google Gemini when you chat.")
           OutlinedTextField(newKey, { newKey = it.take(512) }, label = { Text("Gemini API key") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+          OutlinedTextField(newToken, { newToken = it.take(512) }, label = { Text("Fine-grained GitHub token (optional)") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+          Text("GitHub token is sent only to GitHub. Approved file/issue results are stored locally and included in subsequent Gemini messages. Grant access only to chosen repositories.")
           OutlinedTextField(newModel, { newModel = it.take(108) }, label = { Text("Gemini model") }, singleLine = true, isError = !ArisDirectChat.validModel(newModel.trim()))
           OutlinedTextField(newMemory, { newMemory = it.take(ArisDirectChat.maxMemory) }, label = { Text("Memory and preferences") }, minLines = 3, maxLines = 8)
           Text("Edit or delete memory here. Nothing is learned silently.")
           OutlinedTextField(newSkill, { newSkill = it.take(3000) }, label = { Text("Reusable skill instructions") }, minLines = 2, maxLines = 4)
-          Text("Skills are instructions, not executable code. Review answer makes a second Gemini request and uses additional quota.")
+          Text("Skills are instructions, not executable code. Review answer makes a second Gemini request. Research and code testing use optional Gemini tools and may require a supported model or additional quota. Code testing runs in Google's sandbox, not your phone.")
         }
       },
       confirmButton = {
         TextButton(enabled = ArisDirectChat.validModel(newModel.trim()), onClick = {
-          val saved = prefs.commitSecureStrings(mapOf(keyName to newKey.trim().ifBlank { null }, modelName to newModel.trim(), memoryName to newMemory, skillName to newSkill))
+          val saved = prefs.commitSecureStrings(mapOf(keyName to newKey.trim().ifBlank { null }, tokenName to newToken.trim().ifBlank { null }, modelName to newModel.trim(), memoryName to newMemory, skillName to newSkill))
           if (saved) {
             key = newKey.trim()
+            token = newToken.trim()
             model = newModel.trim()
             memory = newMemory
             skill = newSkill
@@ -250,4 +277,70 @@ internal fun ArisStandaloneScreen(onGatewayMode: () -> Unit) {
     },
     confirmButton = { TextButton(onClick = { tools = false }) { Text("Close") } },
   )
+  proposed?.let { action ->
+    AlertDialog(
+      onDismissRequest = { proposed = null; saveTurns(ArisTurn("model", "Local action cancelled by user.")) },
+      title = { Text("Approve ${action.name.replace('_', ' ')}?") },
+      text = {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          SelectionContainer { Text(action.preview()) }
+          if (action.github) Text("This request goes to GitHub. The result will be visible in chat and included in later Gemini requests.")
+          else Text("You will review and confirm in the phone app. Nothing is sent or scheduled automatically.")
+        }
+      },
+      confirmButton = {
+        TextButton(onClick = {
+          proposed = null
+          when {
+            action.github -> {
+              pending = "Approved GitHub request"
+              scope.launch {
+                try {
+                  val result = ArisActions.github(action, token)
+                  saveTurns(ArisTurn("model", "Local GitHub result (untrusted data):\n$result"))
+                } catch (e: CancellationException) {
+                  throw e
+                } catch (e: ArisChatException) {
+                  error = e.message
+                  saveTurns(ArisTurn("model", "Local GitHub action not confirmed: ${e.message}"))
+                } catch (_: Exception) {
+                  error = "GitHub action not confirmed. Check GitHub before retrying a write."
+                  saveTurns(ArisTurn("model", "Local GitHub action not confirmed."))
+                } finally { pending = null }
+              }
+            }
+            action.name == "phone_contact" -> contactRequest = action
+            action.name == "calendar_event" -> {
+              val start = OffsetDateTime.parse(action.field("start")).toInstant().toEpochMilli()
+              val intent = Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI)
+                .putExtra(CalendarContract.Events.TITLE, action.field("title"))
+                .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, start)
+                .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, start + 30 * 60 * 1000L)
+                .putExtra(CalendarContract.Events.DESCRIPTION, action.field("body"))
+              runCatching { context.startActivity(intent) }
+                .onSuccess { saveTurns(ArisTurn("model", "Calendar draft opened. Save and set your reminder in Calendar.")) }
+                .onFailure { error = "No compatible calendar app found." }
+            }
+          }
+        }) { Text("Approve") }
+      },
+      dismissButton = {
+        TextButton(onClick = { proposed = null; saveTurns(ArisTurn("model", "Local action cancelled by user.")) }) { Text("Cancel") }
+      },
+    )
+  }
+  contactRequest?.let { request ->
+    AlertDialog(
+      onDismissRequest = { contactRequest = null },
+      title = { Text("Choose contact: ${request.field("contact")}") },
+      text = {
+        Column {
+          Text("Requested: ${request.field("channel")}. Verify the name and number yourself.")
+          ArisContactActions(initialDraft = request.field("body"))
+        }
+      },
+      confirmButton = { TextButton(onClick = { contactRequest = null }) { Text("Close") } },
+    )
+  }
+
 }
