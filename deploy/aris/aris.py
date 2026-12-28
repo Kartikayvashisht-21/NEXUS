@@ -37,8 +37,11 @@ def enable_ecc(settings):
     plugins.setdefault("active-memory", {"enabled": True, "config": {
         "enabled": True, "mode": "escalate", "agents": ["main"],
         "allowedChatTypes": ["direct", "explicit"], "persistTranscripts": False}})
-    plugins.setdefault("skill-workshop", {"enabled": True, "config": {
-        "autonomous": {"mode": "propose"}}})
+    if "skill-workshop" not in plugins and "workshop" not in settings.get("skills", {}):
+        # Current OpenClaw ignores plugin policy until the built-in Workshop migration is marked.
+        plugins["skill-workshop"] = {"enabled": True, "config": {
+            "autonomous": {"mode": "propose"}}}
+        settings.setdefault("meta", {}).setdefault("migrations", {})["skillWorkshopPlugin"] = True
     return settings
 
 

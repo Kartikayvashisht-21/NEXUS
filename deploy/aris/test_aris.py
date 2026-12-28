@@ -43,6 +43,7 @@ class GatewayTests(unittest.TestCase):
         entries = config["plugins"]["entries"]
         self.assertEqual(entries["active-memory"]["config"]["allowedChatTypes"], ["direct", "explicit"])
         self.assertEqual(entries["skill-workshop"]["config"]["autonomous"]["mode"], "propose")
+        self.assertTrue(config["meta"]["migrations"]["skillWorkshopPlugin"])
 
     def test_upgrade_preserves_profile_and_is_idempotent(self):
         with tempfile.TemporaryDirectory() as tmp:
