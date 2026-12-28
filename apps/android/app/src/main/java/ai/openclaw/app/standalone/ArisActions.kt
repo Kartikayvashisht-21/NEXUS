@@ -38,6 +38,7 @@ internal object ArisActions {
     "github_issue" to Definition("Create a GitHub issue after approval", repoFields + mapOf("title" to "Issue title", "body" to "Issue description"), listOf("repo", "title", "body")),
     "github_write" to Definition("Commit one complete text file after approval. For edits use exact SHA returned by github_read; for new file use empty sha. Never invent SHA.", branchFields + mapOf("sha" to "Expected existing blob SHA or empty for new file", "body" to "Complete replacement text, not a patch", "title" to "Commit message"), listOf("repo", "branch", "path", "sha", "body", "title")),
     "phone_contact" to Definition("Prepare a call, SMS or WhatsApp draft. User selects the actual contact and sends or calls in the phone app.", mapOf("contact" to "Requested contact name", "channel" to "call, sms, or whatsapp", "body" to "Message text, empty for call"), listOf("contact", "channel", "body")),
+    "remember_fact" to Definition("Save a durable user preference or fact only when the user asks to remember it", mapOf("body" to "Exact concise user-approved fact or preference"), listOf("body")),
     "calendar_event" to Definition("Prepare a calendar reminder for user to save, with explicit date and time", mapOf("title" to "Event or reminder title", "start" to "ISO-8601 timestamp with UTC offset, e.g. 2027-01-02T09:00:00+05:30", "body" to "Optional event notes"), listOf("title", "start", "body")),
   )
 
@@ -73,6 +74,7 @@ internal object ArisActions {
     if (name in setOf("github_issue", "github_write", "github_pr", "calendar_event") && a.field("title").isBlank()) return null
     if (name == "github_pr" && (a.field("head").isBlank() || a.field("base").isBlank() || a.field("head") == a.field("base"))) return null
     if (name == "phone_contact" && (a.field("contact").isBlank() || a.field("channel") !in setOf("call", "sms", "whatsapp"))) return null
+    if (name == "remember_fact" && (a.field("body").isBlank() || a.field("body").length > 800)) return null
     if (name == "calendar_event" && runCatching { OffsetDateTime.parse(a.field("start")) }.isFailure) return null
     return a
   }

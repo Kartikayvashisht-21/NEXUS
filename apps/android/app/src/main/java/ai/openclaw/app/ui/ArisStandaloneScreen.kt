@@ -4,6 +4,8 @@ import ai.openclaw.app.NodeApp
 import ai.openclaw.app.standalone.ArisChatException
 import ai.openclaw.app.standalone.ArisAction
 import ai.openclaw.app.standalone.ArisActions
+import ai.openclaw.app.standalone.ArisLocalIntelligence
+import ai.openclaw.app.standalone.ArisMemoryItem
 import ai.openclaw.app.standalone.ArisDirectChat
 import ai.openclaw.app.standalone.ArisTurn
 import ai.openclaw.app.ui.design.ArisCoreState
@@ -64,6 +66,7 @@ private const val memoryName = "aris.standalone.memory"
 private const val historyName = "aris.standalone.history"
 private const val skillName = "aris.standalone.skill"
 private const val tokenName = "aris.standalone.githubToken"
+private const val learnedName = "aris.standalone.learned"
 
 @Composable
 internal fun ArisStandaloneButton() {
@@ -82,6 +85,12 @@ internal fun ArisStandaloneScreen(onGatewayMode: () -> Unit) {
   var skill by remember { mutableStateOf(prefs.getString(skillName).orEmpty()) }
   var useSkill by remember { mutableStateOf(false) }
   var review by remember { mutableStateOf(false) }
+  var agentMode by remember { mutableStateOf(false) }
+  var learned by remember { mutableStateOf(ArisLocalIntelligence.decode(prefs.getString(learnedName))) }
+  var memoryPanel by remember { mutableStateOf(false) }
+  var feedback by remember { mutableStateOf("") }
+  var task by remember { mutableStateOf("") }
+  var followups by remember { mutableStateOf(0) }
   var research by remember { mutableStateOf(false) }
   var code by remember { mutableStateOf(false) }
   var token by remember { mutableStateOf(prefs.getString(tokenName).orEmpty()) }
@@ -114,21 +123,31 @@ internal fun ArisStandaloneScreen(onGatewayMode: () -> Unit) {
     prefs.putString(historyName, ArisDirectChat.writeHistory(history))
   }
 
+  fun storeLearned(items: List<ArisMemoryItem>) {
+    learned = items
+    prefs.putString(learnedName, ArisLocalIntelligence.encode(items))
+  }
+
   fun send() {
     val prompt = draft.trim()
     if (pending != null || proposed != null || prompt.isBlank()) return
     if (key.isBlank()) { settings = true; return }
     error = null
     pending = prompt
+    task = prompt
+    followups = 0
     draft = ""
     scope.launch {
       try {
+        val recalled = ArisLocalIntelligence.context(learned, prompt, memory)
         val contextMemory = if (useSkill && skill.isNotBlank()) {
-          "Selected user-authored skill:\n${skill.take(3000)}\nSaved memory:\n$memory"
-        } else memory
-        val initial = ArisDirectChat.answer(key, model, history, prompt, contextMemory, actions = !research && !code, research = research, code = code)
+          "Selected user-authored skill:\n${skill.take(2000)}\nSaved memory:\n$recalled"
+        } else recalled
+        val plan = if (agentMode) ArisDirectChat.generate(key, model, history, ArisLocalIntelligence.plannerPrompt(prompt), contextMemory) else ""
+        val work = if (plan.isNotBlank()) ArisLocalIntelligence.workerPrompt(prompt, plan) else prompt
+        val initial = ArisDirectChat.answer(key, model, history, work, contextMemory, actions = !research && !code, research = research, code = code)
         val first = initial.text
-        val reply = if (review && !research && !code && initial.action == null) {
+        val reply = if (review && !agentMode && !research && !code && initial.action == null) {
           try {
             ArisDirectChat.generate(
               key, model, emptyList(),
@@ -143,7 +162,7 @@ internal fun ArisStandaloneScreen(onGatewayMode: () -> Unit) {
             first
           }
         } else first
-        saveTurns(ArisTurn("user", prompt), ArisTurn("model", reply))
+        saveTurns(ArisTurn("user", prompt), ArisTurn("model", if (plan.isBlank()) reply else "Task plan:\n$plan\n\n$reply"))
         proposed = initial.action
       } catch (e: CancellationException) {
         throw e
@@ -196,6 +215,11 @@ internal fun ArisStandaloneScreen(onGatewayMode: () -> Unit) {
         Checkbox(checked = code, onCheckedChange = { code = it; if (it) research = false }, enabled = pending == null && proposed == null)
         Text("Code test")
       }
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(checked = agentMode, onCheckedChange = { agentMode = it }, enabled = pending == null && proposed == null)
+        Text("Agent plan")
+        TextButton(enabled = pending == null && proposed == null, onClick = { memoryPanel = true }) { Text("Memory (${learned.size})") }
+      }
       if (history.isEmpty() && pending == null) Text("Ask me anything. Your recent conversation stays encrypted on this device.")
       LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth(), state = listState, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         items(history) { turn ->
@@ -240,7 +264,7 @@ internal fun ArisStandaloneScreen(onGatewayMode: () -> Unit) {
           OutlinedTextField(newMemory, { newMemory = it.take(ArisDirectChat.maxMemory) }, label = { Text("Memory and preferences") }, minLines = 3, maxLines = 8)
           Text("Edit or delete memory here. Nothing is learned silently.")
           OutlinedTextField(newSkill, { newSkill = it.take(3000) }, label = { Text("Reusable skill instructions") }, minLines = 2, maxLines = 4)
-          Text("Skills are instructions, not executable code. Review answer makes a second Gemini request. Research and code testing use optional Gemini tools and may require a supported model or additional quota. Code testing runs in Google's sandbox, not your phone.")
+          Text("Agent plan adds one planner request and up to three follow-up requests after approved GitHub actions. Skills are instructions, not executable code. Review answer makes a second Gemini request. Research and code testing use optional Gemini tools and may require a supported model or additional quota. Code testing runs in Google's sandbox, not your phone.")
         }
       },
       confirmButton = {
@@ -285,6 +309,7 @@ internal fun ArisStandaloneScreen(onGatewayMode: () -> Unit) {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
           SelectionContainer { Text(action.preview()) }
           if (action.github) Text("This request goes to GitHub. The result will be visible in chat and included in later Gemini requests.")
+          else if (action.name == "remember_fact") Text("Saved on this device. Relevant memory may be sent to Gemini in future conversations.")
           else Text("You will review and confirm in the phone app. Nothing is sent or scheduled automatically.")
         }
       },
@@ -298,6 +323,23 @@ internal fun ArisStandaloneScreen(onGatewayMode: () -> Unit) {
                 try {
                   val result = ArisActions.github(action, token)
                   saveTurns(ArisTurn("model", "Local GitHub result (untrusted data):\n$result"))
+                  if (agentMode && followups < ArisLocalIntelligence.maxFollowups && task.isNotBlank()) {
+                    followups += 1
+                    try {
+                      val next = ArisDirectChat.answer(
+                        key, model, history,
+                        "Continue the original task if needed. Report the verified result or propose only one next action for user approval. Original task:\n$task",
+                        ArisLocalIntelligence.context(learned, task, memory),
+                        actions = true,
+                      )
+                      saveTurns(ArisTurn("model", next.text))
+                      proposed = next.action
+                    } catch (e: CancellationException) {
+                      throw e
+                    } catch (_: Exception) {
+                      error = "GitHub action succeeded; AI follow-up failed. Continue in chat."
+                    }
+                  }
                 } catch (e: CancellationException) {
                   throw e
                 } catch (e: ArisChatException) {
@@ -308,6 +350,10 @@ internal fun ArisStandaloneScreen(onGatewayMode: () -> Unit) {
                   saveTurns(ArisTurn("model", "Local GitHub action not confirmed."))
                 } finally { pending = null }
               }
+            }
+            action.name == "remember_fact" -> {
+              storeLearned(ArisLocalIntelligence.remember(learned, action.field("body")))
+              saveTurns(ArisTurn("model", "Saved to approved local memory."))
             }
             action.name == "phone_contact" -> contactRequest = action
             action.name == "calendar_event" -> {
@@ -342,5 +388,33 @@ internal fun ArisStandaloneScreen(onGatewayMode: () -> Unit) {
       confirmButton = { TextButton(onClick = { contactRequest = null }) { Text("Close") } },
     )
   }
+
+  if (memoryPanel) AlertDialog(
+    onDismissRequest = { memoryPanel = false },
+    title = { Text("Local memory & learning") },
+    text = {
+      Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Only explicitly saved facts and corrections are kept. Relevant facts and recent corrections are recalled in future chats.")
+        OutlinedTextField(feedback, { feedback = it.take(800) }, label = { Text("Add fact or correction") }, maxLines = 4)
+        Row {
+          TextButton(enabled = feedback.isNotBlank(), onClick = {
+            storeLearned(ArisLocalIntelligence.remember(learned, feedback))
+            feedback = ""
+          }) { Text("Save fact") }
+          TextButton(enabled = feedback.isNotBlank(), onClick = {
+            storeLearned(ArisLocalIntelligence.remember(learned, feedback, "feedback"))
+            feedback = ""
+          }) { Text("Save correction") }
+        }
+        learned.asReversed().forEach { item ->
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("${item.kind}: ${item.text}", modifier = Modifier.weight(1f))
+            TextButton(onClick = { storeLearned(learned.filterNot { it == item }) }) { Text("Remove") }
+          }
+        }
+      }
+    },
+    confirmButton = { TextButton(onClick = { memoryPanel = false }) { Text("Done") } },
+  )
 
 }
