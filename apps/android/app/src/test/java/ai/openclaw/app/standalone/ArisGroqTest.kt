@@ -48,4 +48,19 @@ class ArisGroqTest {
       assertEquals(1, events.size)
     }
   }
+  @Test fun imageCommandsAreExplicit() {
+    assertEquals(ArisImagePrompt("a lake", false), ArisImages.parse("Generate an image of a lake"))
+    assertEquals(ArisImagePrompt("in a cafe", true), ArisImages.parse("/selfie in a cafe"))
+    assertEquals(ArisImagePrompt("", true), ArisImages.parse("ARIS, apni selfie bhejo"))
+    assertEquals(null, ArisImages.parse("Can you generate images?"))
+    assertEquals(null, ArisImages.parse("How do I take a selfie?"))
+    assertFalse(ArisImages.validAccount("abc/../def"))
+  }
+  @Test fun imageResponseAndHistory() {
+    assertEquals("abc", ArisImages.imageBytes("""{"result":{"image":"YWJj"}}""").decodeToString())
+    assertEquals("abc", ArisImages.imageBytes("""{"image":"data:image/jpeg;base64,YWJj"}""").decodeToString())
+    val history = listOf(ArisTurn("user", "/image a lake"), ArisTurn("model", "Generated", "private-id"))
+    assertEquals(history, ArisDirectChat.readHistory(ArisDirectChat.writeHistory(history)))
+    assertFalse(ArisGroq.body(history, "hello", "", false, false, false).contains("private-id"))
+  }
 }

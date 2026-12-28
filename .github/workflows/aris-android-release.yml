@@ -98,7 +98,7 @@ jobs:
         run: |
           set -euo pipefail
           ./gradlew --no-daemon -ParisArm64ReleaseApk=true -ParisPrepareUnsigned=true \
-            -POPENCLAW_ANDROID_VERSION_CODE=2026120307 \
+            -POPENCLAW_ANDROID_VERSION_CODE=2026120308 \
             -PopenclawBuildCommit="$GITHUB_SHA" \
             -PopenclawBuildTimestamp="$(date -u +'%Y-%m-%dT%H:%M:%S.000Z')" \
             :app:assemblePlayRelease

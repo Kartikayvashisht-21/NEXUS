@@ -19,7 +19,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 
 @Serializable
-internal data class ArisTurn(val role: String, val text: String)
+internal data class ArisTurn(val role: String, val text: String, val imageId: String? = null)
 
 internal data class ArisAnswer(val text: String, val action: ArisAction? = null, val grounded: Boolean = false)
 

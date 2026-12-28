@@ -1,6 +1,8 @@
 package ai.openclaw.app.ui
 
 import ai.openclaw.app.NodeApp
+import ai.openclaw.app.standalone.ArisImages
+import androidx.compose.material.icons.filled.Image
 import ai.openclaw.app.standalone.arisDisplay
 import ai.openclaw.app.standalone.arisRoute
 import ai.openclaw.app.standalone.routedAnswer
@@ -144,6 +146,7 @@ internal fun ArisStandaloneScreen(onGatewayMode: () -> Unit) {
   var error by remember { mutableStateOf<String?>(null) }
   var settings by remember { mutableStateOf(activeKey.isBlank()) }
   var confirmClear by remember { mutableStateOf(false) }
+  var creating by remember { mutableStateOf(false) }
   var tools by remember { mutableStateOf(false) }
   var options by remember { mutableStateOf(false) }
   val voiceState = remember { mutableStateOf<ArisVoiceConversation?>(null) }
@@ -161,7 +164,10 @@ internal fun ArisStandaloneScreen(onGatewayMode: () -> Unit) {
   }
 
   fun saveTurns(vararg turns: ArisTurn) {
+    val previous = history
     history = ArisDirectChat.boundedHistory(history + turns)
+    val retained = history.mapNotNull { it.imageId }.toSet()
+    previous.mapNotNull { it.imageId }.filterNot { it in retained }.forEach { ArisImages.file(context, it).delete() }
     prefs.putString(historyName, ArisDirectChat.writeHistory(history))
   }
 
@@ -179,6 +185,40 @@ internal fun ArisStandaloneScreen(onGatewayMode: () -> Unit) {
   fun send(message: String = draft) {
     val prompt = message.trim().take(ArisDirectChat.maxInput)
     if (pending != null || proposed != null || prompt.isBlank()) return
+    val image = ArisImages.parse(prompt)
+    if (image != null) {
+      val account = prefs.getString(ArisImages.accountKey).orEmpty()
+      val token = prefs.getString(ArisImages.tokenKey).orEmpty()
+      if (!ArisImages.validAccount(account) || token.isBlank()) {
+        voiceState.value?.stop()
+        draft = prompt
+        error = "Add Cloudflare details under Images, then send again."
+        settings = true
+        return
+      }
+      error = null
+      creating = true
+      pending = prompt
+      draft = ""
+      scope.launch {
+        try {
+          val id = ArisImages.generate(context, account, token, image, prefs.getString(ArisImages.lookKey).orEmpty())
+          val caption = if (image.selfie) "ARIS · AI selfie" else "AI-generated image"
+          saveTurns(ArisTurn("user", prompt), ArisTurn("model", caption, id))
+          if (voiceState.value?.active == true) voiceState.value?.say("Your image is ready.")
+        } catch (e: CancellationException) {
+          throw e
+        } catch (e: Exception) {
+          voiceState.value?.stop()
+          error = (e as? ArisChatException)?.message ?: "Image generation failed. Check your connection and Cloudflare settings."
+          if (draft.isBlank()) draft = prompt
+        } finally {
+          pending = null
+          creating = false
+        }
+      }
+      return
+    }
     if (arisRequestedWhatsApp(prompt)) {
       voiceState.value?.stop()
       val opened = arisOpenWhatsApp(context)
@@ -280,6 +320,7 @@ internal fun ArisStandaloneScreen(onGatewayMode: () -> Unit) {
           Text(when {
             voice?.listening == true -> "Listening…"
             voice?.speaking == true -> "Speaking…"
+            creating -> "Creating image…"
             pending != null -> "Working…"
             voice?.active == true -> "Voice conversation"
             switched.isNotBlank() -> "Switched to $switched"
@@ -304,6 +345,7 @@ internal fun ArisStandaloneScreen(onGatewayMode: () -> Unit) {
           state = when {
             voice?.speaking == true -> ArisCoreState.Speaking
             voice?.listening == true -> ArisCoreState.Listening
+            creating -> ArisCoreState.Creating
             pending != null -> ArisCoreState.Thinking
             proposed != null -> ArisCoreState.AwaitingApproval
             else -> ArisCoreState.Ready
@@ -334,6 +376,9 @@ internal fun ArisStandaloneScreen(onGatewayMode: () -> Unit) {
                 .then(if (user) Modifier.background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(20.dp)).padding(14.dp) else Modifier.padding(horizontal = 2.dp)),
             ) {
               if (!user) Text("ARIS", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
+              turn.imageId?.let { imageId ->
+                androidx.compose.runtime.key(imageId) { ArisImageCard(imageId, turn.text == "ARIS · AI selfie") }
+              }
               SelectionContainer {
                 Text(if (user) turn.text else arisDisplay(turn.text), style = MaterialTheme.typography.bodyLarge,
                   color = if (user) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onBackground)
@@ -344,7 +389,7 @@ internal fun ArisStandaloneScreen(onGatewayMode: () -> Unit) {
         pending?.let { prompt -> item {
           Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(prompt, Modifier.background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(18.dp)).padding(12.dp), color = MaterialTheme.colorScheme.onPrimaryContainer)
-            Text("ARIS is working…", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            Text(if (creating) "Creating with FLUX…" else "ARIS is working…", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
           }
         } }
       }
@@ -363,6 +408,11 @@ internal fun ArisStandaloneScreen(onGatewayMode: () -> Unit) {
           value = draft, onValueChange = { draft = it.take(ArisDirectChat.maxInput) },
           placeholder = { Text("Message ARIS") }, modifier = Modifier.weight(1f).heightIn(min = 54.dp), maxLines = 4,
           shape = RoundedCornerShape(24.dp),
+          leadingIcon = {
+            IconButton(onClick = { voice?.stop(); tools = true }, enabled = pending == null && proposed == null) {
+              Icon(Icons.Default.Image, contentDescription = "Create image or selfie")
+            }
+          },
           trailingIcon = {
             IconButton(enabled = draft.isNotBlank() && pending == null && proposed == null && voice?.listening != true, onClick = { send() }) {
               Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send message")
@@ -400,6 +450,10 @@ internal fun ArisStandaloneScreen(onGatewayMode: () -> Unit) {
     confirmButton = { TextButton(onClick = { options = false }) { Text("Done") } },
   )
   if (settings) {
+    var account by remember { mutableStateOf(prefs.getString(ArisImages.accountKey).orEmpty()) }
+    var imageToken by remember { mutableStateOf(prefs.getString(ArisImages.tokenKey).orEmpty()) }
+    var appearance by remember { mutableStateOf(prefs.getString(ArisImages.lookKey) ?: ArisImages.defaultLook) }
+    var hasFace by remember { mutableStateOf(ArisImages.reference(context).isFile) }
     var newRouter by remember { mutableStateOf(routerKey) }
     var auto by remember { mutableStateOf(fallback) }
     var newTheme by remember { mutableStateOf(theme) }
@@ -422,6 +476,14 @@ internal fun ArisStandaloneScreen(onGatewayMode: () -> Unit) {
           Text("Appearance", style = MaterialTheme.typography.titleMedium)
           ArisChoices(arisThemes, newTheme) { newTheme = it }
           ArisChoices(arisOrbs, newOrb) { newOrb = it }
+          Text("Images · Cloudflare Workers AI", style = MaterialTheme.typography.titleMedium)
+          Text("FLUX.2 Klein sends your image prompt and, for selfies only, your saved fictional face to Cloudflare. Usage counts toward your plan. Save images before clearing chat.")
+          OutlinedTextField(account, { account = it.trim().take(64) }, label = { Text("Cloudflare Account ID") }, singleLine = true, isError = account.isNotEmpty() && !ArisImages.validAccount(account))
+          OutlinedTextField(imageToken, { imageToken = it.trim().take(512) }, label = { Text("Workers AI API token") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+          if (hasFace) {
+            Text("Saved face is active. Remove it to change the description.")
+            TextButton(onClick = { hasFace = !ArisImages.reference(context).delete() }) { Text("Remove saved face now") }
+          } else OutlinedTextField(appearance, { appearance = it.take(400) }, label = { Text("ARIS · adult fictional appearance") }, maxLines = 4)
           Text("Voice", style = MaterialTheme.typography.titleMedium)
           Row(verticalAlignment = Alignment.CenterVertically) {
             Checkbox(cloudVoice, { cloudVoice = it })
@@ -453,6 +515,8 @@ internal fun ArisStandaloneScreen(onGatewayMode: () -> Unit) {
       confirmButton = {
         TextButton(enabled = ArisDirectChat.validModel(newModel.trim()) && (!cloudVoice || (eleven.isNotBlank() && voiceId.trim().matches(Regex("[A-Za-z0-9_-]{1,128}")))), onClick = {
           val saved = prefs.commitSecureStrings(mapOf(
+            ArisImages.accountKey to account.trim().ifBlank { null }, ArisImages.tokenKey to imageToken.trim().ifBlank { null },
+            ArisImages.lookKey to appearance.trim(),
             "aris.router" to newRouter.trim().ifBlank { null }, "aris.fallback" to auto.toString(),
             "aris.theme" to newTheme, "aris.orb" to newOrb, elevenKeyName to eleven.trim().ifBlank { null },
             elevenVoiceName to voiceId.trim().ifBlank { null }, elevenEnabled to cloudVoice.toString(),
@@ -480,15 +544,18 @@ internal fun ArisStandaloneScreen(onGatewayMode: () -> Unit) {
   if (confirmClear) AlertDialog(
     onDismissRequest = { confirmClear = false },
     title = { Text("Clear recent chat?") },
-    text = { Text("Saved memory and gateway conversations will not be deleted.") },
-    confirmButton = { TextButton(onClick = { prefs.remove(historyName); history = emptyList(); confirmClear = false }) { Text("Clear") } },
+    text = { Text("Unsaved chat images will be deleted. Saved face, memory and gateway conversations stay.") },
+    confirmButton = { TextButton(onClick = { prefs.remove(historyName); history.mapNotNull { it.imageId }.forEach { ArisImages.file(context, it).delete() }; history = emptyList(); confirmClear = false }) { Text("Clear") } },
     dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel") } },
   )
   if (tools) AlertDialog(
     onDismissRequest = { tools = false },
     title = { Text("Phone tools") },
     text = {
-      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        TextButton(onClick = { tools = false; draft = "/image " + draft.removePrefix("/image ").removePrefix("/selfie ") }) { Text("Create image") }
+        TextButton(onClick = { tools = false; draft = "/selfie " + draft.removePrefix("/selfie ").removePrefix("/image ") }) { Text("ARIS selfie") }
+        TextButton(onClick = { tools = false; settings = true }) { Text("Image settings") }
         ArisBriefingButton()
         TextButton(onClick = { tools = false; if (!arisOpenWhatsApp(context)) error = "WhatsApp could not be opened." }) { Text("Open WhatsApp") }
         ArisContactActions()
