@@ -24,3 +24,28 @@ For USB, install adb on the host, authorise the trusted PC on Android, and run p
 2. Ask to save a fictional favourite colour. Check ~/.aris-nexus/workspace/MEMORY.md. Start a fresh session and ask for the colour. Saved preferences and chat histories are distinct.
 3. Request a current web fact. Inspect the web_search tool result and compare the source with the answer. A URL alone is insufficient evidence.
 4. Run python3 -m unittest -v locally for launcher tests. Check service status with systemctl --user status aris-nexus. Stop with systemctl --user disable --now aris-nexus. Remove the dedicated Serve route with tailscale serve --https=443 off if configured for this gateway.
+
+## ECC-inspired intelligence
+
+The original ARIS gateway uses OpenClaw Active Memory for bounded recall in
+private conversations, native Skill Workshop for proposed learned skills, and
+at most two read-only research/review subagents (one level, three minutes each).
+The workspace skill `aris-ecc` provides the planning, memory and review workflow.
+The existing Gemini model and private profile remain in use. No Claude API key
+or external ECC hooks are required.
+
+For an existing private profile, stop the gateway, then run
+`python3 aris.py upgrade` from this directory and restart the gateway using
+the usual start/install process. The command validates the candidate using
+OpenClaw before replacing the config and saves the original as
+`openclaw.pre-ecc.json`. It preserves explicitly configured settings and
+only expands the original default tool allowlist. Custom allowlists may
+need manual review. The command does not overwrite memory, credentials,
+SOUL.md or an existing aris-ecc workspace skill.
+
+Try saving a fictional preference, start a new private chat and ask for it.
+For learning, use `/learn drafts` to review background suggestions. Ask for
+two independent research workers on a complex question and check that their
+results actually arrive. Recall, reviews and workers may consume extra Gemini
+quota. All require a running compatible OpenClaw gateway. Android sends chat
+to the gateway and continues to use its existing native contact and voice UI.

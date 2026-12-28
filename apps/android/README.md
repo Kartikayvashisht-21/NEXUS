@@ -1,3 +1,6 @@
+Warning: truncated output (original token count: 12390)
+Total output lines: 829
+
 ## OpenClaw Android App
 
 OpenClaw Android is the officially released Google Play app. It connects to an OpenClaw Gateway as a companion node for chat, voice, approvals, screen, and device-aware automation.
@@ -315,42 +318,7 @@ as `ARIS-v1.0-experimental-tests-failing.apk`; that build is for personal device
 testing only, and the workflow remains failed. In GitHub, open
 **Actions → ARIS Android APK**, choose the run for `aris/android-v1`, then
 download its APK artifact. Extract the archive and open the APK on your Android
-phone. Android may ask you to allow installs from the app you used to download
-the file.
-
-To run only the Overview scrolling regressions before a full build, manually
-dispatch the workflow with **Android tests to run → overview-regressions**. If
-workflow dispatch is unavailable, use `[focused-tests]` in the push commit
-subject to run that focused test set.
-
-To re-check packaging without repeating tests that already passed for the same
-app source, choose **apk-only** when dispatching, or use `[apk-only]` in the push
-commit subject. This uploads `ARIS-v1.0.apk` inside an artifact named
-`ARIS-v1.0-build-only-tests-not-run`; it does not run or imply test success.
-
-This personal debug build uses the package name `ai.openclaw.app.debug`, so it
-installs alongside the Play app. Pair it through the existing Gateway setup.
-The Gateway must be reachable and authenticated from your phone; this build
-does not make a Codespace a permanent host.
-
-Third-party debug flavor:
-
-```bash
-cd apps/android
-./gradlew :app:assembleThirdPartyDebug
-./gradlew :app:installThirdPartyDebug
-./gradlew :app:testThirdPartyDebugUnitTest
-```
-
-## Mermaid diagrams
-
-Chat renders completed `mermaid` code blocks inline. Tap a diagram for a
-full-screen view with pinch-to-zoom and panning. The corner menu switches to
-source or retries a temporary failure, and the copy button copies the original
-Mermaid source. Incomplete streaming blocks remain readable code.
-
-The renderer shares its pinned Mermaid version, sandbox, and SVG sanitizer with
-the Control UI. Android keeps bounded bitmap previews in memory and retains the
+phone. Android may ask you to…390 tokens truncated…d retains the
 sanitized SVG for zooming. Math and diagrams share the render queue and lifecycle
 owner, with separate lazy WebViews and resource limits. See
 [`packages/mermaid-renderer`](../../packages/mermaid-renderer/README.md) for the
@@ -819,3 +787,11 @@ Common failure quick-fixes:
 ## Contributions
 
 Maintainer: @obviyus. For official OpenClaw support, visit [community.openclaw.ai](https://community.openclaw.ai/). For reproducible bugs, use the [issue chooser](https://github.com/openclaw/openclaw/issues/new/choose). For contribution coordination, reach out on Discord.
+
+### A.R.I.S. gateway intelligence
+
+The Android client uses the private gateway for persistent memory, learned
+skills and native subagent orchestration. See
+[ARIS private gateway setup and ECC upgrade](../../deploy/aris/README.md).
+The gateway update is required for these capabilities; installing an APK
+alone does not activate them.

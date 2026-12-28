@@ -8,6 +8,7 @@ import secrets
 import shutil
 import subprocess
 import sys
+import tempfile
 from urllib.error import HTTPError
 from urllib.request import Request, build_opener, ProxyHandler
 
@@ -16,17 +17,42 @@ PORT = 18791
 BASE = f"http://127.0.0.1:{PORT}"
 
 
+BASE_TOOLS = ["read", "write", "memory_search", "memory_get", "web_search"]
+ECC_TOOLS = ["skill_workshop", "sessions_spawn", "sessions_yield", "subagents"]
+
+
+def enable_ecc(settings):
+    """Reuse native OpenClaw owners; preserve explicit operator settings."""
+    tools = settings.setdefault("tools", {})
+    if tools.get("allow") == BASE_TOOLS:
+        tools["allow"] = BASE_TOOLS + ECC_TOOLS
+    tools.setdefault("subagents", {}).setdefault("tools", {}).setdefault(
+        "allow", ["read", "web_search"])
+    defaults = settings.setdefault("agents", {}).setdefault("defaults", {})
+    children = defaults.setdefault("subagents", {})
+    for key, value in {"maxSpawnDepth": 1, "maxChildrenPerAgent": 2,
+                       "maxConcurrent": 2, "runTimeoutSeconds": 180}.items():
+        children.setdefault(key, value)
+    plugins = settings.setdefault("plugins", {}).setdefault("entries", {})
+    plugins.setdefault("active-memory", {"enabled": True, "config": {
+        "enabled": True, "mode": "escalate", "agents": ["main"],
+        "allowedChatTypes": ["direct", "explicit"], "persistTranscripts": False}})
+    plugins.setdefault("skill-workshop", {"enabled": True, "config": {
+        "autonomous": {"mode": "propose"}}})
+    return settings
+
+
 def config(directory, model):
-    return {
+    return enable_ecc({
         "gateway": {"mode": "local", "port": PORT, "bind": "loopback",
                     "auth": {"mode": "token", "allowTailscale": False},
                     "controlUi": {"enabled": False}},
         "agents": {"defaults": {"workspace": str(directory / "workspace"),
                                 "model": {"primary": "google/" + model}}},
-        "tools": {"allow": ["read", "write", "memory_search", "memory_get", "web_search"],
+        "tools": {"allow": BASE_TOOLS.copy(),
                   "fs": {"workspaceOnly": True}, "web": {"search": {"provider": "gemini"}}},
         "plugins": {"entries": {"google": {"config": {"webSearch": {"model": model}}}}},
-    }
+    })
 
 
 def create(path, data):
@@ -35,6 +61,32 @@ def create(path, data):
             stream.write(data)
     except FileExistsError:
         pass
+
+
+def install_skill(workspace):
+    folder = workspace / "skills" / "aris-ecc"
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    create(folder / "SKILL.md", (Path(__file__).parent / "ECC-SKILL.md").read_text())
+
+
+def upgrade(directory, validate):
+    path = directory / "openclaw.json"
+    original = path.read_text()
+    updated = enable_ecc(json.loads(original))
+    if updated != json.loads(original):
+        with tempfile.NamedTemporaryFile(mode="w", dir=directory, delete=False) as stream:
+            candidate = Path(stream.name)
+            json.dump(updated, stream, indent=2)
+        try:
+            validate(candidate)
+            backup = directory / "openclaw.pre-ecc.json"
+            create(backup, original)
+            if path.read_text() != original:
+                raise RuntimeError("Config changed during upgrade; retry")
+            candidate.replace(path)
+        finally:
+            candidate.unlink(missing_ok=True)
+    install_skill(directory / "workspace")
 
 
 def setup(directory, model, key):
@@ -50,6 +102,7 @@ def setup(directory, model, key):
     create(directory / "openclaw.json", json.dumps(config(directory, model), indent=2))
     create(workspace / "MEMORY.md", "# Explicitly saved preferences\n")
     create(workspace / "SOUL.md", (Path(__file__).parent / "SOUL.md").read_text())
+    install_skill(workspace)
 
 
 def check(base=BASE):
@@ -86,7 +139,7 @@ def pair(host):
 def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["init", "start", "check", "usb", "pair", "devices", "install"])
+    parser.add_argument("action", choices=["init", "start", "check", "usb", "pair", "devices", "install", "upgrade"])
     args = parser.parse_args()
     if args.action == "check":
         check()
@@ -106,6 +159,12 @@ def main():
                       GEMINI_API_KEY=(ROOT / "gemini").read_text())
     if args.action == "init":
         subprocess.run([binary, "config", "validate"], check=True)
+    elif args.action == "upgrade":
+        def validate(candidate):
+            subprocess.run([binary, "config", "validate"], check=True,
+                           env={**os.environ, "OPENCLAW_CONFIG_PATH": str(candidate)})
+        upgrade(ROOT, validate)
+        print("ECC capabilities configured. Restart the private gateway before testing.")
     elif args.action == "start":
         os.execl(binary, binary, "gateway", "run", "--bind", "loopback", "--port", str(PORT))
     elif args.action == "install":

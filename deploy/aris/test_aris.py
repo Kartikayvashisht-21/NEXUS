@@ -1,3 +1,4 @@
+import json
 import os
 import tempfile
 import unittest
@@ -33,6 +34,66 @@ class GatewayTests(unittest.TestCase):
         self.assertTrue(config["tools"]["fs"]["workspaceOnly"])
         self.assertNotIn("exec", config["tools"]["allow"])
         self.assertEqual(config["gateway"]["bind"], "loopback")
+
+    def test_ecc_defaults_are_bounded(self):
+        config = aris.config(Path("/tmp/example"), "fixture")
+        self.assertEqual(config["tools"]["allow"], aris.BASE_TOOLS + aris.ECC_TOOLS)
+        self.assertEqual(config["tools"]["subagents"]["tools"]["allow"], ["read", "web_search"])
+        self.assertEqual(config["agents"]["defaults"]["subagents"]["maxSpawnDepth"], 1)
+        entries = config["plugins"]["entries"]
+        self.assertEqual(entries["active-memory"]["config"]["allowedChatTypes"], ["direct", "explicit"])
+        self.assertEqual(entries["skill-workshop"]["config"]["autonomous"]["mode"], "propose")
+
+    def test_upgrade_preserves_profile_and_is_idempotent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            aris.setup(root, "fixture", "dummy")
+            config = aris.config(root, "fixture")
+            config["tools"]["allow"] = aris.BASE_TOOLS.copy()
+            del config["tools"]["subagents"]
+            del config["agents"]["defaults"]["subagents"]
+            del config["plugins"]["entries"]["active-memory"]
+            del config["plugins"]["entries"]["skill-workshop"]
+            path = root / "openclaw.json"
+            original = json.dumps(config)
+            path.write_text(original)
+            memory = root / "workspace/MEMORY.md"
+            memory.write_text("fictional preference")
+            soul = root / "workspace/SOUL.md"
+            soul.write_text("custom persona")
+            validate = unittest.mock.Mock()
+            aris.upgrade(root, validate)
+            validate.assert_called_once()
+            self.assertEqual(json.loads(path.read_text())["tools"]["allow"], aris.BASE_TOOLS + aris.ECC_TOOLS)
+            self.assertEqual((root / "openclaw.pre-ecc.json").read_text(), original)
+            self.assertEqual(memory.read_text(), "fictional preference")
+            self.assertEqual(soul.read_text(), "custom persona")
+            self.assertEqual((root / "gemini").read_text(), "dummy")
+            self.assertTrue((root / "workspace/skills/aris-ecc/SKILL.md").exists())
+            aris.upgrade(root, validate)
+            validate.assert_called_once()
+
+    def test_upgrade_failure_and_custom_policy(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            aris.setup(root, "fixture", "dummy")
+            config = aris.config(root, "fixture")
+            config["tools"]["allow"] = ["read"]
+            config["plugins"]["entries"]["active-memory"] = {"enabled": False}
+            del config["plugins"]["entries"]["skill-workshop"]
+            path = root / "openclaw.json"
+            original = json.dumps(config)
+            path.write_text(original)
+            def reject(_):
+                raise RuntimeError("invalid configuration")
+            with self.assertRaises(RuntimeError):
+                aris.upgrade(root, reject)
+            self.assertEqual(path.read_text(), original)
+            self.assertFalse((root / "openclaw.pre-ecc.json").exists())
+            aris.upgrade(root, lambda _: None)
+            updated = json.loads(path.read_text())
+            self.assertEqual(updated["tools"]["allow"], ["read"])
+            self.assertFalse(updated["plugins"]["entries"]["active-memory"]["enabled"])
 
     @staticmethod
     def response(route, content):
