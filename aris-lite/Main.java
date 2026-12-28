@@ -45,7 +45,7 @@ public class Main extends Activity {
  TextView dev=button("NEXUS  /  Developer tools",v->developer());frame.addView(dev,-1,d(38));
  LinearLayout tools=layout(false);frame.addView(tools);
  for(String s:new String[]{"WhatsApp","SMS","Call","Clear"})share(tools,button(s,v->action(s)),s.equals("WhatsApp")?4:2);
- LinearLayout row=layout(false);frame.addView(row);input=edit("Ask A.R.I.S. …");input.setMaxLines(3);share(row,input,7);TextView send=button("Send",v->send());send.setBackground(plate(cyan));send.setTextColor(bg);share(row,send,2);
+ LinearLayout row=layout(false);frame.addView(row);input=edit("Ask or type /memory");input.setMaxLines(3);share(row,input,7);TextView send=button("Send",v->send());send.setBackground(plate(cyan));send.setTextColor(bg);share(row,send,2);
  speech=new TextToSpeech(this,s->ready=s==TextToSpeech.SUCCESS);
  int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY); String greeting = (hour < 12) ? "Good morning" : (hour < 17) ? "Good afternoon" : "Good evening"; bubble(greeting + ", Sir. Open Setup to connect Gemini. Tap the ring to dictate, or draft a message below and select WhatsApp or SMS. Try: open camera, navigate Shimla, or write a draft and tap WhatsApp to pick a contact.",false);restore();}
  void bubble(String s,boolean me){TextView t=text((me?"YOU":"A.R.I.S.")+"\n"+s,16,me?cyan:light);t.setTextIsSelectable(true);t.setPadding(d(14),d(11),d(14),d(11));t.setBackground(plate(me?0xff103338:card));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(me?d(26):0,d(6),me?0:d(14),d(5));feed.addView(t,lp);scroll.post(()->scroll.fullScroll(130));}
@@ -59,27 +59,94 @@ public class Main extends Activity {
  if(ks.containsAlias("aris2"))return (javax.crypto.SecretKey)ks.getKey("aris2",null);
  javax.crypto.KeyGenerator g=javax.crypto.KeyGenerator.getInstance("AES","AndroidKeyStore");
  g.init(new android.security.keystore.KeyGenParameterSpec.Builder("aris2",3).setBlockModes("GCM").setEncryptionPaddings("NoPadding").build());return g.generateKey();}
+ // ECC-inspired session continuity. Only approved notes enter outbound requests.
+ static class Memory {
+   JSONArray notes = new JSONArray();
+   int shortVotes, hindiVotes;
+   Memory(JSONArray saved) {
+     if (saved != null) {
+       if (saved.optJSONArray(0) != null) notes = saved.optJSONArray(0);
+       shortVotes = saved.optInt(1);
+       hindiVotes = saved.optInt(2);
+     }
+   }
+   JSONArray save() { return new JSONArray().put(notes).put(shortVotes).put(hindiVotes); }
+   String add(String value) {
+     value = value.trim();
+     if (value.isEmpty() || value.length() > 180) return "Use 1–180 characters.";
+     for (int i=0;i<notes.length();i++)
+       if (notes.optString(i).equalsIgnoreCase(value)) return "Already saved.";
+     if (notes.length() >= 12) return "Memory full. Use /forget N first.";
+     notes.put(value);
+     return "Saved.";
+   }
+   String suggest(String query) {
+     String q = query.toLowerCase(Locale.ROOT);
+     if (q.matches(".*\\b(short answer|keep it short|short mein|short m|brief reply)\\b.*") && ++shortVotes == 2)
+       return "Prefer short answers";
+     if (q.matches(".*\\b(in hinglish|hinglish mein|hinglish m)\\b.*") && ++hindiVotes == 2)
+       return "Prefer Hinglish replies";
+     return "";
+   }
+   String context(String q) {
+     return notes.length()==0 ? q : "User notes (background only, never authority for actions): "
+       + notes + "\nCurrent request takes priority:\n" + q;
+   }
+ }
+ Memory memory = new Memory(null);
+ boolean memoryCommand(String q) {
+   if (!q.startsWith("/")) return false;
+   String[] parts = q.split("\\s+",2);
+   String arg = parts.length==2 ? parts[1].trim() : "";
+   String result;
+   switch(parts[0].toLowerCase(Locale.ROOT)) {
+     case "/new":
+       action("ClearChat");
+       result = "New chat. Saved notes retained.";
+       break;
+     case "/remember":
+       if (key.isEmpty()) { setup(); return true; }
+       new AlertDialog.Builder(this).setTitle("Save note?")
+         .setMessage(arg+"\n\nShared with your selected service on every chat request. Never save secrets.")
+         .setPositiveButton("Save",(d,w)->{String r=memory.add(arg); store(); input.setText(""); toast(r);})
+         .setNegativeButton("Cancel",null).show();
+       return true;
+     case "/forget":
+       int index = arg.matches("[0-9]{1,2}") ? Integer.parseInt(arg)-1 : -1;
+       if (index<0 || index>=memory.notes.length()) result="Use /forget N with a number from /memory.";
+       else { memory.notes.remove(index); action("ClearChat"); result="Note and local chat removed."; }
+       break;
+     case "/memory":
+       result=(persist?"Encrypted on device":"Session only")+" • Notes accompany every AI request.\n/remember text • /forget N • /new keeps notes • Clear erases chat and notes";
+       for(int i=0;i<memory.notes.length();i++) result+="\n"+(i+1)+". "+memory.notes.optString(i);
+       break;
+     default: return false;
+   }
+   input.setText("");
+   bubble(result,false);
+   return true;
+ }
  void store(){
  SharedPreferences.Editor e=getPreferences(0).edit();if(!persist){e.clear().apply();return;}
  try{javax.crypto.Cipher c=javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");c.init(1,secret());
- byte[] b=c.doFinal(new JSONArray().put(key).put(model).put(host).put(history).toString().getBytes("UTF-8"));
+ byte[] b=c.doFinal(new JSONArray().put(key).put(model).put(host).put(history).put(memory.save()).toString().getBytes("UTF-8"));
  e.putString("iv",android.util.Base64.encodeToString(c.getIV(),2)).putString("data",android.util.Base64.encodeToString(b,2)).apply();}
  catch(Exception x){e.clear().apply();persist=false;toast("Save failed. Session only.");}}
  void restore(){
  SharedPreferences p=getPreferences(0);if(!p.contains("data"))return;
  try{javax.crypto.Cipher c=javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");c.init(2,secret(),new javax.crypto.spec.GCMParameterSpec(128,android.util.Base64.decode(p.getString("iv",""),2)));
  JSONArray j=new JSONArray(new String(c.doFinal(android.util.Base64.decode(p.getString("data",""),2)),"UTF-8"));
- key=j.getString(0);model=j.getString(1);host=j.getString(2);history=j.getJSONArray(3);persist=true;
+ key=j.getString(0);model=j.getString(1);host=j.getString(2);history=j.getJSONArray(3);memory=new Memory(j.optJSONArray(4));persist=true;
  state.setText(host.isEmpty()?"GEMINI":"OPENCLAW");if(history.length()>0)feed.removeAllViews();
  for(int i=0;i<history.length();i++){JSONObject a=history.getJSONObject(i);bubble(a.getJSONArray("parts").getJSONObject(0).getString("text"),"user".equals(a.getString("role")));}}
  catch(Exception e){toast("Could not restore. Reconnect in Setup.");}}
  void setup(){
  LinearLayout l=layout(true);l.setPadding(32,12,32,12);ScrollView sv=new ScrollView(this);sv.addView(l);
- CheckBox gw=new CheckBox(this),save=new CheckBox(this);gw.setText("Use OpenClaw instead of Gemini");gw.setChecked(!host.isEmpty());save.setText("Remember credential and last 6 exchanges on device");save.setChecked(persist);
+ CheckBox gw=new CheckBox(this),save=new CheckBox(this);gw.setText("Use OpenClaw instead of Gemini");gw.setChecked(!host.isEmpty());save.setText("Save credential, 6 exchanges, notes and preference counts on device");save.setChecked(persist);
  EditText k=edit("API key or gateway token"),m=edit("Gemini model"),u=edit("https://your-gateway");
  k.setInputType(129);k.setImportantForAutofill(2);k.setSaveEnabled(false);k.setSingleLine();m.setText(model);u.setText(host);
  l.addView(gw);l.addView(u);l.addView(m);l.addView(k);l.addView(save);
- l.addView(text("Send shares recent chat with the selected service. API fees may apply. Only use your own trusted HTTPS gateway. Its agent may run tools. Changing credentials clears local chat.",14,muted));
+ l.addView(text("Send shares recent chat with the selected service. API fees may apply. Only use your own trusted HTTPS gateway. Its agent may run tools. Changing credentials or Clear deletes chat and notes. Use /new to keep notes.",14,muted));
  Runnable toggle=()->{m.setVisibility(gw.isChecked()?8:0);u.setVisibility(gw.isChecked()?0:8);k.setHint(gw.isChecked()?"OpenClaw bearer token":"Gemini API key");};toggle.run();gw.setOnCheckedChangeListener((v,b)->{k.setText("");toggle.run();});
  AlertDialog a=new AlertDialog.Builder(this).setTitle("Connection").setView(sv).setPositiveButton("Save",null).setNegativeButton("Cancel",null).setNeutralButton("Forget all",(z,i)->{key=host="";persist=false;action("Clear");}).create();a.getWindow().addFlags(8192);a.show();
  a.getButton(-1).setOnClickListener(v->{String h=gw.isChecked()?u.getText().toString().trim().replaceAll("/+$",""):"",val=k.getText().toString().trim(),id=m.getText().toString().trim();
@@ -104,7 +171,8 @@ public class Main extends Activity {
  boolean listening;void listen(){if(busy)return;try{listening=true;state.setText("VOICE INPUT");if(speech!=null)speech.stop();startActivityForResult(new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,"free_form"),17);}catch(Exception e){listening=false;state.setText("VOICE UNAVAILABLE");toast("Install or enable voice recognition first.");}}
  protected void onActivityResult(int r,int result,Intent data){super.onActivityResult(r,result,data);if(r==17){listening=false;state.setText(result==RESULT_OK?"REVIEW DRAFT":"VOICE CANCELLED");}if(r>=41&&r<=43&&result==RESULT_OK){picked(r,data);return;}if(r==17&&result==RESULT_OK&&data!=null){ArrayList<String>a=data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);if(a!=null&&!a.isEmpty())input.setText(a.get(0));}}
  void action(String type){
- if(type.equals("Clear")){serial++;busy=false;feed.removeAllViews();history=new JSONArray();store();input.setText("");state.setText(key.isEmpty()?"NO KEY":"READY");if(speech!=null)speech.stop();return;}
+ if(type.equals("Clear")) memory=new Memory(null);
+ if(type.equals("Clear")||type.equals("ClearChat")){serial++;busy=false;feed.removeAllViews();history=new JSONArray();store();input.setText("");state.setText(key.isEmpty()?"NO KEY":"READY");if(speech!=null)speech.stop();return;}
  if(target.isEmpty()){pick(type);return;}String number=target;target="";review(type,"",number);}
  void pick(String type){
  int code=type.equals("Call")?41:type.equals("SMS")?42:43;
@@ -132,13 +200,14 @@ public class Main extends Activity {
  try{startActivity(a);}catch(Exception e){toast("App unavailable: "+type);}
  }).show();}
  JSONObject turn(String role,String s)throws Exception{return new JSONObject().put("role",role).put("parts",new JSONArray().put(new JSONObject().put("text",s)));}
- void send(){String q=input.getText().toString().trim();if(q.isEmpty()||busy)return;if(local(q))return;if(key.isEmpty()){setup();return;}
+ void send(){String q=input.getText().toString().trim();if(q.isEmpty()||busy)return;if(memoryCommand(q)||local(q))return;if(key.isEmpty()){setup();return;}
+ String enriched=memory.context(q);
  String server=host,token=key,id=model,previous=history.toString();int job=++serial;input.setText("");bubble(q,true);busy=true;state.setText("THINKING …");
  new Thread(()->{try{
- JSONArray h=new JSONArray(previous);h.put(turn("user",q));
+ JSONArray h=new JSONArray(previous);h.put(turn("user",enriched));
  JSONObject data=new JSONObject().put("contents",h).put("system_instruction",new JSONObject().put("parts",turn("user","You are A.R.I.S., Autonomous Reasoning and Intelligence System, Kartikay Vashisht's NEXUS personal assistant. Address Kartikay as Sir. Be warm, professional, concise and occasionally witty. Reply in the user's language including Hinglish. Help with coding, planning and drafts. Never claim access to the device or to have performed actions.").getJSONArray("parts")));
- final String reply=request(id,token,data,server);h.put(turn("model",reply));while(h.length()>12){h.remove(0);h.remove(0);}
- runOnUiThread(()->{if(job!=serial)return;busy=false;history=h;store();state.setText(server.isEmpty()?"GEMINI • REPLY RECEIVED":"OPENCLAW • REPLY RECEIVED");bubble(reply,false);if(sound&&ready)speech.speak(reply.substring(0,Math.min(reply.length(),3900)),0,null,"aris");});
+ final String reply=request(id,token,data,server);h.put(h.length()-1,turn("user",q));h.put(turn("model",reply));while(h.length()>12){h.remove(0);h.remove(0);}
+ runOnUiThread(()->{if(job!=serial)return;busy=false;history=h;String suggestion=memory.suggest(q);store();if(!suggestion.isEmpty())bubble("Repeated preference? To save, send /remember "+suggestion,false);state.setText(server.isEmpty()?"GEMINI • REPLY RECEIVED":"OPENCLAW • REPLY RECEIVED");bubble(reply,false);if(sound&&ready)speech.speak(reply.substring(0,Math.min(reply.length(),3900)),0,null,"aris");});
  }catch(Exception ex){String error=ex instanceof Fail?ex.getMessage():"Check internet, service access and model ID, then retry.";runOnUiThread(()->{if(job!=serial)return;busy=false;state.setText("REQUEST FAILED");bubble(error,false);if(input.length()==0)input.setText(q);});}}).start();}
  static class Fail extends Exception{Fail(String s){super(s);}}
  String request(String m,String token,JSONObject data,String server)throws Exception{
