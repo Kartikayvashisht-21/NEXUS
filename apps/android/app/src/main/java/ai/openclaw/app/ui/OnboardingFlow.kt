@@ -1037,7 +1037,7 @@ internal fun WelcomeScreen(
 ) {
   OnboardingIntroScreen(
     title = "Welcome back, Kartikay",
-    subtitle = "A.R.I.S.   /   NEXUS   •   ASTRIS",
+    subtitle = "A.R.I.S.   /   NEXUS",
     mark = { WelcomeLogo(mood = mascotMood, announceLogo = true) },
     modifier = modifier,
     actions = {

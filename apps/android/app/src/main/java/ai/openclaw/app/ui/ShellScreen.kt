@@ -1060,7 +1060,7 @@ internal fun overviewAgentName(
   defaultAgentId: String?,
 ): String {
   val agent = overviewAgent(agents = agents, defaultAgentId = defaultAgentId)
-  return agent?.name?.takeIf { it.isNotBlank() } ?: agent?.id?.takeIf { it.isNotBlank() } ?: nativeString("OpenClaw")
+  return agent?.let(::agentPickerName) ?: nativeString("OpenClaw")
 }
 
 internal fun overviewAgentBadgeText(
@@ -1073,8 +1073,9 @@ internal fun overviewAgentBadgeText(
     ?.trim()
     ?.takeIf { it.isNotEmpty() }
     ?.let { return it }
-  if (agent == null) return "OC"
-  val source = agent.name?.takeIf { it.isNotBlank() } ?: agent.id.takeIf { it.isNotBlank() } ?: nativeString("OpenClaw")
+  if (agent == null) return "AR"
+  val source = agentPickerName(agent)
+  if (source == "A.R.I.S.") return "AR"
   return agentInitials(source)
 }
 
@@ -1111,7 +1112,7 @@ private fun agentInitials(name: String): String =
     .take(2)
     .mapNotNull { part -> localizedInitial(part, currentAppLanguage().languageTag) }
     .joinToString("")
-    .ifBlank { "OC" }
+    .ifBlank { "AR" }
 
 private val sessionSourceLabels =
   mapOf(
@@ -1445,7 +1446,7 @@ private fun SettingsShellScreen(
       }
       item {
         SettingsListRow(
-          title = verbatimText(displayName.ifBlank { "OpenClaw" }),
+          title = verbatimText(displayName.ifBlank { "A.R.I.S." }),
           value = nativeText("Device name and identity"),
           icon = SettingsRoute.Profile.icon,
           actionDescription = nativeString("Open profile"),
@@ -1497,7 +1498,7 @@ private fun SettingsShellScreen(
       item {
         Text(
           modifier = Modifier.fillMaxWidth().padding(top = ClawTheme.spacing.lg),
-          text = nativeString("OpenClaw \${BuildConfig.VERSION_NAME} (\${BuildConfig.VERSION_CODE})", BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
+          text = "A.R.I.S. ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
           style = ClawTheme.type.caption,
           color = ClawTheme.colors.textMuted,
           textAlign = TextAlign.Center,

@@ -114,7 +114,7 @@ internal fun CommandPalette(
               modifier = Modifier.size(ClawTheme.spacing.touchTarget),
               contentAlignment = Alignment.Center,
             ) {
-              ClawAvatarMark(text = "OC")
+              ClawAvatarMark(text = "AR")
             }
           }
         }

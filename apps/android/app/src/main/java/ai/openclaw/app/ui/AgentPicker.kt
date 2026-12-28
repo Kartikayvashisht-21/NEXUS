@@ -61,7 +61,10 @@ internal fun agentPickerState(
   )
 }
 
-internal fun agentPickerName(agent: GatewayAgentSummary): String = agent.name?.trim()?.takeIf(String::isNotEmpty) ?: agent.id
+internal fun agentPickerName(agent: GatewayAgentSummary): String {
+  val name = agent.name?.trim()?.takeIf(String::isNotEmpty)
+  return if (agent.id == "main" && (name == null || name.equals("OpenClaw", ignoreCase = true))) "A.R.I.S." else name ?: agent.id
+}
 
 internal fun agentPickerLabel(state: AgentPickerState): String? = state.selected?.let(::agentPickerName) ?: state.selectedAgentId
 

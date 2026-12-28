@@ -262,9 +262,9 @@ class CommandPaletteLogicTest {
         composeRule.runOnIdle { fontScale.value = scale }
         composeRule.onNodeWithContentDescription(nativeString("Search settings")).performClick()
         try {
-          composeRule.onNode(hasText("OC") and hasAnyAncestor(searchResults), useUnmergedTree = true).assertCompleteText("OC")
+          composeRule.onNode(hasText("AR") and hasAnyAncestor(searchResults), useUnmergedTree = true).assertCompleteText("AR")
         } catch (error: AssertionError) {
-          failures += "$scale: avatar OC: ${error.message}"
+          failures += "$scale: avatar AR: ${error.message}"
         }
         for ((index, label) in labels.withIndex()) {
           val node = composeRule.onNode(hasText(label) and hasAnyAncestor(searchResults), useUnmergedTree = true)
@@ -480,7 +480,7 @@ class CommandPaletteLogicTest {
 
         fun assertResultActivity() {
           val labels =
-            listOf("Activity active" to if (queued) "Waiting for a concurrency slot" else "Assistant working", "Activity idle" to "OpenClaw thread", "Activity finished" to "OpenClaw thread") +
+            listOf("Activity active" to if (queued) "Waiting for a concurrency slot" else "Assistant working", "Activity idle" to "A.R.I.S. thread", "Activity finished" to "A.R.I.S. thread") +
               if (queued) listOf("Activity queued" to "Waiting for a concurrency slot") else emptyList()
           for ((title, subtitle) in labels) {
             composeRule

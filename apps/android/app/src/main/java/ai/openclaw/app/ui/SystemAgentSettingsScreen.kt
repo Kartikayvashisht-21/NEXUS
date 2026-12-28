@@ -92,7 +92,7 @@ internal fun SystemAgentSettingsScreen(
           modifier = Modifier.weight(1f),
         )
         Icon(
-          imageVector = ClawIcons.OpenClaw,
+          imageVector = ClawIcons.Aris,
           contentDescription = null,
           tint = ClawTheme.colors.primary,
           modifier = Modifier.size(24.dp),
@@ -147,7 +147,7 @@ private fun SystemAgentAccessGate(access: SystemAgentChatAccess) {
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       Icon(
-        imageVector = if (access == SystemAgentChatAccess.Disconnected) Icons.Default.Lock else ClawIcons.OpenClaw,
+        imageVector = if (access == SystemAgentChatAccess.Disconnected) Icons.Default.Lock else ClawIcons.Aris,
         contentDescription = null,
         tint = ClawTheme.colors.warning,
         modifier = Modifier.size(42.dp),

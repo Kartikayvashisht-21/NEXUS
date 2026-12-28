@@ -199,7 +199,7 @@ internal object NativeStringResources {
     source: String,
     vararg formatArgs: Any,
   ): String {
-    val context = applicationContext ?: return formatNativeSource(source, formatArgs)
+    val context = applicationContext ?: return arisBrandedLabel(source, formatNativeSource(source, formatArgs))
     val localized =
       localizedContext
         ?: synchronized(this) {
@@ -242,6 +242,51 @@ private fun Context.readStoredAppLocales(): LocaleListCompat {
   return LocaleListCompat.forLanguageTags(languageTags)
 }
 
+// Keep canonical translation keys intact and rebrand selected app-owned labels only.
+private val arisBrandedSources = setOf(
+  "OpenClaw",
+  "OpenClaw thread",
+  "OpenClaw · Live",
+  "OpenClaw is working",
+  "OpenClaw is working…",
+  "OpenClaw is ready to continue in your ordinary chat.",
+  "OpenClaw for Android.",
+  "OpenClaw logo",
+  "Search OpenClaw",
+  "Talk or dictate with OpenClaw",
+  "Reply to OpenClaw…",
+  "Start a chat and your active OpenClaw conversations will appear here.",
+  "OpenClaw Node",
+  "OpenClaw Node · Talk",
+  "OpenClaw Node · Connected",
+  "OpenClaw node connection status",
+  "OpenClaw Active",
+  "OpenClaw Passive",
+  "OpenClaw Time Sensitive",
+  "Show OpenClaw alerts",
+  "Connect this phone to a Gateway before opening OpenClaw.",
+  "Checking whether this Gateway supports the OpenClaw settings assistant.",
+  "Update this Gateway to use the OpenClaw settings assistant.",
+  "Ask OpenClaw to use Android capabilities.",
+  "Check that OpenClaw can speak clearly on this phone.",
+  "Choose what reaches OpenClaw.",
+  "How this phone appears to OpenClaw.",
+  "Connection between this phone and OpenClaw.",
+  "Scheduled OpenClaw work from your gateway.",
+  "OpenClaw turns this phone into a clean mobile command surface for threads, voice, providers, and Gateway.",
+  "Approval is in progress.\nOpenClaw will reconnect automatically.",
+  "OpenClaw is checking gateway and node access.",
+  "The Gateway connection changed. Restart OpenClaw to reconnect.",
+  "This app is older than the Gateway. Update OpenClaw on this device, then retry.",
+)
+
+internal fun arisBrandedLabel(source: String, localized: String): String =
+  when {
+    source == "OpenClaw" -> "A.R.I.S."
+    source in arisBrandedSources -> localized.replace("OpenClaw.", "A.R.I.S.").replace("OpenClaw", "A.R.I.S.")
+    else -> localized
+  }
+
 internal fun nativeString(
   source: String,
   vararg formatArgs: Any,
@@ -252,16 +297,18 @@ internal fun nativeStringResource(
   source: String,
   vararg formatArgs: Any,
 ): String {
-  val resourceId = nativeStringResourceIds[source] ?: return formatNativeSource(source, formatArgs)
-  return if (formatArgs.isEmpty()) stringResource(resourceId) else stringResource(resourceId, *formatArgs)
+  val resourceId = nativeStringResourceIds[source] ?: return arisBrandedLabel(source, formatNativeSource(source, formatArgs))
+  val localized = if (formatArgs.isEmpty()) stringResource(resourceId) else stringResource(resourceId, *formatArgs)
+  return arisBrandedLabel(source, localized)
 }
 
 internal fun Context.nativeString(
   source: String,
   vararg formatArgs: Any,
 ): String {
-  val resourceId = nativeStringResourceIds[source] ?: return formatNativeSource(source, formatArgs)
-  return if (formatArgs.isEmpty()) getString(resourceId) else getString(resourceId, *formatArgs)
+  val resourceId = nativeStringResourceIds[source] ?: return arisBrandedLabel(source, formatNativeSource(source, formatArgs))
+  val localized = if (formatArgs.isEmpty()) getString(resourceId) else getString(resourceId, *formatArgs)
+  return arisBrandedLabel(source, localized)
 }
 
 private fun formatNativeSource(

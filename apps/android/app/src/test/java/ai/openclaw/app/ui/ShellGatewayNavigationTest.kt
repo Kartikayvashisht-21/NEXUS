@@ -115,7 +115,7 @@ class ShellGatewayNavigationTest {
         composeRule.onNodeWithText("Manage Gateways").performClick()
         composeRule.waitForIdle()
       }
-      composeRule.onNodeWithText("Connection between this phone and OpenClaw.").assertIsDisplayed()
+      composeRule.onNodeWithText("Connection between this phone and A.R.I.S.").assertIsDisplayed()
       composeRule.runOnIdle {
         assertNull(model.requestedHomeDestination.value)
         assertNull(model.requestedSettingsRoute.value)
