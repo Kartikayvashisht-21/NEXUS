@@ -1,5 +1,8 @@
 package ai.openclaw.app.ui
 
+import ai.openclaw.app.NodeApp
+import ai.openclaw.app.standalone.ArisDirectChat
+import ai.openclaw.app.standalone.ArisGroq
 import ai.openclaw.app.ui.design.ArisCoreState
 import ai.openclaw.app.ui.design.ArisIntelligenceCore
 import ai.openclaw.app.ui.design.ClawSecondaryButton
@@ -20,6 +23,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -52,6 +57,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.xmlpull.v1.XmlPullParser
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 
 private val topics = listOf(
   "Local" to "Kangra OR Chamba OR Dharamshala when:7d",
@@ -62,6 +70,7 @@ private val topics = listOf(
 )
 private val ice = Color(0xFF6CEBFF)
 private val quiet = Color(0xFF9AADCA)
+@Serializable
 internal data class ArisStory(val title: String, val link: String, val source: String, val date: String)
 
 internal fun arisStories(input: InputStream): List<ArisStory> {
@@ -95,6 +104,14 @@ internal fun arisStories(input: InputStream): List<ArisStory> {
   return entries
 }
 
+@Serializable
+internal data class ArisBriefingSnapshot(val stories: List<ArisStory> = emptyList(), val summary: String = "", val updatedMs: Long = 0L)
+
+private val briefingJson = Json { ignoreUnknownKeys = true }
+
+internal fun briefingTime(timestamp: Long): String = java.time.Instant.ofEpochMilli(timestamp)
+  .atZone(java.time.ZoneId.of("Asia/Kolkata")).format(DateTimeFormatter.ofPattern("dd MMM · HH:mm 'IST'", Locale.ENGLISH))
+
 private fun fetchBriefing(query: String): List<ArisStory> {
   val encoded = URLEncoder.encode(query, "UTF-8")
   val url = URI("https://news.google.com/rss/search?q=$encoded&hl=en-IN&gl=IN&ceid=IN:en").toURL()
@@ -103,6 +120,9 @@ private fun fetchBriefing(query: String): List<ArisStory> {
     connection.connectTimeout = 7000
     connection.readTimeout = 9000
     connection.instanceFollowRedirects = false
+    connection.useCaches = false
+    connection.setRequestProperty("Cache-Control", "no-cache")
+    connection.setRequestProperty("User-Agent", "ARIS Android news reader")
     check(connection.responseCode == 200)
     connection.inputStream.buffered().use { arisStories(it) }
   } finally {
@@ -127,7 +147,9 @@ private fun ArisBriefing(close: () -> Unit) {
   val browser = LocalUriHandler.current
   var topic by remember { mutableStateOf(0) }
   var refresh by remember { mutableStateOf(0) }
-  var stories by remember { mutableStateOf(emptyList<ArisStory>()) }
+  val prefs = (context as NodeApp).prefs
+  var snapshot by remember { mutableStateOf(ArisBriefingSnapshot()) }
+  val stories = snapshot.stories
   var status by remember { mutableStateOf("") }
   var loading by remember { mutableStateOf(true) }
   var speaking by remember { mutableStateOf(false) }
@@ -152,27 +174,42 @@ private fun ArisBriefing(close: () -> Unit) {
       speaking = false
     }
   }
+  LaunchedEffect(topic) { while (true) { delay(15 * 60 * 1000L); refresh++ } }
   LaunchedEffect(topic, refresh) {
     val query = topics[topic].second
     voice?.stop()
     speaking = false
     loading = true
-    stories = emptyList()
-    status = "Retrieving headlines…"
+    val cacheKey = "aris.briefing.${topic}"
+    snapshot = runCatching { briefingJson.decodeFromString<ArisBriefingSnapshot>(prefs.getString(cacheKey).orEmpty()) }.getOrDefault(ArisBriefingSnapshot())
+    status = "Refreshing headlines…"
     try {
-      stories = withContext(Dispatchers.IO) { fetchBriefing(query) }
-      status = if (stories.isEmpty()) "No recent results. Try another section." else "Google News  /  ${stories.size} headlines"
+      val fresh = try { withContext(Dispatchers.IO) { fetchBriefing(query) } } catch (cancel: CancellationException) { throw cancel } catch (_: Exception) { emptyList() }
+      val now = System.currentTimeMillis()
+      val result = if (fresh.isNotEmpty()) ArisBriefingSnapshot(stories = fresh, updatedMs = now) else {
+        val key = prefs.getString(keyName).orEmpty()
+        val model = prefs.getString(modelName) ?: ArisDirectChat.defaultModel
+        val prompt = "Find 5 current news headlines for $query, with dates, publisher names and HTTPS links. Search the web and report only sourced recent facts."
+        val answer = if (prefs.getString(providerName) == "Groq") ArisGroq.answer(prefs.getString(groqKeyName).orEmpty(), emptyList(), prompt, "", research = true)
+        else ArisDirectChat.answer(key, model, emptyList(), prompt, "", research = true)
+        if (!answer.grounded) error("No verified search sources")
+        ArisBriefingSnapshot(summary = answer.text, updatedMs = now)
+      }
+      snapshot = result
+      prefs.putString(cacheKey, briefingJson.encodeToString(result))
+      status = (if (result.stories.isNotEmpty()) "Google News · ${result.stories.size} headlines" else "AI search briefing") + " · Updated ${briefingTime(result.updatedMs)}"
     } catch (cancel: CancellationException) {
       throw cancel
     } catch (_: Exception) {
-      status = "Feed unavailable. Check your connection and tap Refresh."
+      status = if (snapshot.updatedMs > 0) "Refresh failed · Showing cached briefing from ${briefingTime(snapshot.updatedMs)}"
+      else "Feed unavailable. Check internet and AI research access, then refresh."
     } finally {
       loading = false
     }
   }
-  Column(Modifier.fillMaxSize().background(Color(0xFF060E1C)).padding(horizontal = 18.dp)) {
+  Column(Modifier.fillMaxSize().background(Color(0xFF060E1C)).safeDrawingPadding().padding(horizontal = 18.dp)) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-      Text("ASTRIS   /   NEXUS", color = ice, fontFamily = FontFamily.Monospace, letterSpacing = 2.sp, fontSize = 13.sp)
+      Text("A.R.I.S.   /   NEXUS", color = ice, fontFamily = FontFamily.Monospace, letterSpacing = 2.sp, fontSize = 13.sp)
       TextButton(onClick = close) { Text("Close", color = quiet) }
     }
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -181,23 +218,23 @@ private fun ArisBriefing(close: () -> Unit) {
       val mode = when {
         speaking -> ArisCoreState.Speaking
         loading -> ArisCoreState.Researching
-        stories.isEmpty() -> ArisCoreState.Failure
+        stories.isEmpty() && snapshot.summary.isBlank() -> ArisCoreState.Failure
         else -> ArisCoreState.Ready
       }
       Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        ArisIntelligenceCore(mode, Modifier.size(208.dp))
+        ArisIntelligenceCore(mode, Modifier.size(132.dp))
       }
       Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        TextButton(enabled = ready && stories.isNotEmpty(), onClick = {
+        TextButton(enabled = ready && (stories.isNotEmpty() || snapshot.summary.isNotBlank()), onClick = {
           if (speaking) {
             voice?.stop()
             speaking = false
           } else {
-            val text = stories.joinToString(". ") { it.title }
+            val text = if (stories.isNotEmpty()) stories.joinToString(". ") { it.title } else snapshot.summary.take(TextToSpeech.getMaxSpeechInputLength())
             speaking = voice?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "aris-news") == TextToSpeech.SUCCESS
             if (!speaking) notice = "Speech unavailable on this device."
           }
-        }) { Text(if (speaking) "Stop audio" else "Read aloud", color = if (ready && stories.isNotEmpty()) ice else quiet) }
+        }) { Text(if (speaking) "Stop audio" else "Read aloud", color = if (ready && (stories.isNotEmpty() || snapshot.summary.isNotBlank())) ice else quiet) }
         TextButton(onClick = { refresh++ }, enabled = !loading) { Text("Refresh", color = ice) }
       }
       Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -212,6 +249,7 @@ private fun ArisBriefing(close: () -> Unit) {
       }
       Text(status, color = quiet, fontSize = 12.sp)
       if (notice.isNotEmpty()) Text(notice, color = Color(0xFFFFCD84))
+      if (snapshot.summary.isNotBlank()) SelectionContainer { Text(snapshot.summary, color = Color.White, fontSize = 15.sp) }
       stories.forEach { story ->
         Column(Modifier.fillMaxWidth().background(Color(0xFF0F1D32), RoundedCornerShape(15.dp)).clickable {
           runCatching { browser.openUri(story.link) }.onFailure { notice = "Could not open article." }
@@ -221,7 +259,7 @@ private fun ArisBriefing(close: () -> Unit) {
           Text(story.date, color = quiet, fontSize = 12.sp)
         }
       }
-      Text("A.R.I.S.   /   Kartikay Vashisht\nPowered by OpenClaw  ·  News via Google News", color = quiet, fontSize = 12.sp, modifier = Modifier.padding(vertical = 18.dp))
+      Text("A.R.I.S.   /   Kartikay Vashisht\nNews via Google News or Gemini Search", color = quiet, fontSize = 12.sp, modifier = Modifier.padding(vertical = 18.dp))
     }
   }
 }

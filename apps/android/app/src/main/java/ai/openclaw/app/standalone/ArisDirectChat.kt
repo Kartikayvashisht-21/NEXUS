@@ -21,7 +21,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 @Serializable
 internal data class ArisTurn(val role: String, val text: String)
 
-internal data class ArisAnswer(val text: String, val action: ArisAction? = null)
+internal data class ArisAnswer(val text: String, val action: ArisAction? = null, val grounded: Boolean = false)
 
 internal object ArisDirectChat {
   const val defaultModel = "gemini-3.5-flash-lite"
@@ -121,7 +121,7 @@ internal object ArisDirectChat {
       if (!uri.startsWith("https://")) return@mapNotNull null
       "${web["title"]?.jsonPrimitive?.contentOrNull.orEmpty().take(120)}: ${uri.take(1500)}"
     }.distinct().take(8)
-    return ArisAnswer(answer + if (sources.isEmpty()) "" else "\n\nSources:\n" + sources.joinToString("\n"))
+    return ArisAnswer(answer + if (sources.isEmpty()) "" else "\n\nSources:\n" + sources.joinToString("\n"), grounded = sources.isNotEmpty())
   }
 
   suspend fun generate(key: String, model: String, history: List<ArisTurn>, message: String, memory: String): String =
