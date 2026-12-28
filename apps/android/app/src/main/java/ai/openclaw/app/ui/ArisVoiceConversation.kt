@@ -2,6 +2,14 @@ package ai.openclaw.app.ui
 
 import ai.openclaw.app.voice.SpeechRecognitionListenerAdapter
 import android.content.Context
+import android.media.MediaPlayer
+import ai.openclaw.app.NodeApp
+import ai.openclaw.app.standalone.arisDisplay
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
@@ -20,6 +28,20 @@ internal class ArisVoiceConversation(
   private val onText: (String) -> Unit,
   private val onFailure: (String) -> Unit,
 ) {
+  private val prefs = (context.applicationContext as NodeApp).prefs
+  private val scope = MainScope()
+  private var audioJob: Job? = null
+  private var player: MediaPlayer? = null
+  private fun clearPlayer() {
+    audioJob?.cancel()
+    audioJob = null
+    player?.release()
+    player = null
+  }
+  fun interrupt() {
+    stop()
+    start()
+  }
   private val main = Handler(Looper.getMainLooper())
   private var recognizer: SpeechRecognizer? = null
   private var engine: TextToSpeech? = null
@@ -110,7 +132,45 @@ internal class ArisVoiceConversation(
     if (closed) return
     if (!ready) { fail("Speech output is unavailable."); return }
     releaseRecognition()
+    clearPlayer()
+    val speech = arisDisplay(text)
     val id = (++generation).toString()
+    val key = prefs.getString(elevenKeyName).orEmpty()
+    val voice = prefs.getString(elevenVoiceName).orEmpty()
+    if (prefs.getString(elevenEnabled) == "true" && key.isNotBlank() && voice.isNotBlank() && speech.length <= 3500) {
+      speaking = true
+      fun fallback() {
+        if (closed || id != generation.toString()) return
+        player?.release()
+        player = null
+        onFailure("ElevenLabs unavailable. Using Android voice.")
+        localSpeech(speech, resume, id)
+      }
+      audioJob = scope.launch {
+        try {
+          val audio = elevenAudio(key, voice, speech)
+          if (closed || id != generation.toString()) return@launch
+          val current = MediaPlayer()
+          player = current
+          current.setDataSource(audio)
+          current.setOnPreparedListener { if (player === it) it.start() }
+          current.setOnCompletionListener {
+            if (player === it) {
+              player = null
+              it.release()
+              finishSpeech("$id:final:$resume", false)
+            }
+          }
+          current.setOnErrorListener { failed, _, _ -> if (player === failed) fallback(); true }
+          current.prepareAsync()
+        } catch (e: CancellationException) { throw e } catch (_: Exception) { fallback() }
+      }
+      return
+    }
+    localSpeech(speech, resume, id)
+  }
+
+  private fun localSpeech(text: String, resume: Boolean, id: String) {
     speaking = true
     // Android engines impose a per-utterance limit. Split on sentence/space boundaries.
     val chunks = arisSpeechChunks(text, TextToSpeech.getMaxSpeechInputLength().coerceAtMost(3500))
@@ -139,6 +199,7 @@ internal class ArisVoiceConversation(
 
   fun stop() {
     active = false
+    clearPlayer()
     releaseRecognition()
     speaking = false
     engine?.stop()
@@ -147,6 +208,7 @@ internal class ArisVoiceConversation(
   fun close() {
     stop()
     closed = true
+    scope.cancel()
     engine?.shutdown()
     engine = null
     available = false

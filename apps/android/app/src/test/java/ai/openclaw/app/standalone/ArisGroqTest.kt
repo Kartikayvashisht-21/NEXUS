@@ -24,4 +24,28 @@ class ArisGroqTest {
     assertEquals("open_app", result.action?.name)
     assertTrue(result.text.contains("approval"))
   }
+  @Test fun routingAndDisplay() {
+    val keys = mapOf("Gemini" to "a", "Groq" to "b", "OpenRouter" to "c")
+    assertEquals(listOf("Groq", "OpenRouter"), arisRoute("Groq", true, keys, false))
+    assertEquals(listOf("Gemini"), arisRoute("Gemini", false, keys, false))
+    assertEquals(listOf("Gemini", "Groq"), arisRoute("Gemini", true, keys, true))
+    assertEquals("Good `a**b**c`", arisDisplay("**Good** `a**b**c`"))
+    assertTrue(ArisGroq.body(emptyList(), "hi", "", true, false, false, true).contains("openrouter/free"))
+  }
+  @Test fun fallbackOnlyOnTransientErrors() {
+    kotlinx.coroutines.runBlocking {
+      val events = mutableListOf<String>()
+      val result = routedAnswer(listOf("Groq", "OpenRouter"), { events.add(it) }) {
+        if (it == "Groq") throw ArisChatException("quota", true)
+        ArisAnswer("OK")
+      }
+      assertEquals("OK", result.text)
+      assertEquals(listOf("OpenRouter"), events)
+      val error = runCatching {
+        routedAnswer(listOf("Groq", "OpenRouter"), { events.add(it) }) { throw ArisChatException("denied") }
+      }.exceptionOrNull()
+      assertEquals("denied", error?.message)
+      assertEquals(1, events.size)
+    }
+  }
 }

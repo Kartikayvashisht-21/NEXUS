@@ -104,6 +104,7 @@ private fun arisToolState(name: String): ArisCoreState =
 internal fun ArisIntelligenceCore(
   state: ArisCoreState,
   modifier: Modifier = Modifier,
+  style: String = "Neural",
 ) {
   val animationsEnabled = rememberArisCoreAnimationsEnabled()
   var timeSeconds by remember { mutableDoubleStateOf(0.0) }
@@ -135,6 +136,7 @@ internal fun ArisIntelligenceCore(
       },
   ) {
     drawArisCore(
+      style = style,
       timeSeconds = timeSeconds,
       state = state,
     )
@@ -189,6 +191,7 @@ private fun rememberArisCoreAnimationsEnabled(): Boolean {
 }
 
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawArisCore(
+  style: String,
   timeSeconds: Double,
   state: ArisCoreState,
 ) {
@@ -202,6 +205,42 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawArisCore(
   val tau = (2 * PI).toFloat()
   val breath = .98f + .036f * sin(3f * t)
   drawCircle(Brush.radialGradient(listOf(light.copy(alpha = .52f * a), blue.copy(alpha = .23f * a), Color.Transparent), c, 1.44f * r), 1.44f * r)
+  if (style != "Neural") {
+    val radius = r * 1.17f * breath
+    val violet = Color(0xFFB194FF)
+    drawCircle(Brush.radialGradient(listOf(blue, Color(0xFF101638), Color(0xFF030819)), c, radius), radius)
+    if (style == "Quantum") {
+      repeat(5) { j ->
+        val rr = radius * (.48f + j * .118f)
+        drawArc(if (j % 2 == 0) light else violet, t * (if (j % 2 == 0) 58f else -42f) + j * 72f, 234f, false,
+          c - Offset(rr, rr), Size(rr * 2, rr * 2), style = Stroke(r * .019f))
+      }
+    } else {
+      val cloud = style == "Nebula"
+      val points = style == "Stardust"
+      val plasma = style == "Plasma"
+      val path = Path()
+      repeat(if (cloud) 35 else 23) { j ->
+        path.reset()
+        val u = j / (if (cloud) 34f else 22f)
+        val hue = androidx.compose.ui.graphics.lerp(light, violet, u)
+        for (k in 0..72) {
+          val x = k / 36f - 1f
+          val envelope = kotlin.math.sqrt((1f - x * x).coerceAtLeast(0f))
+          val y = envelope * (.46f * sin(x * 3.6f + t * 1.6f + u * 2.1f) +
+            (u - .5f) * .66f + (if (plasma) .13f * sin(32f * x + 4f * t + j) else .06f * cos(x * 7f - t)))
+          val point = c + Offset(x, y) * radius
+          if (points) {
+            if ((k + j) % 2 == 0) drawCircle(hue, radius * (.006f + .004f * sin(t * 3f + k + j)), point)
+          } else if (k == 0) path.moveTo(point.x, point.y) else path.lineTo(point.x, point.y)
+        }
+        if (!points) drawPath(path, hue, alpha = if (cloud) .084f else .48f, style = Stroke(radius * if (cloud) .12f else .009f))
+      }
+    }
+    drawCircle(Brush.sweepGradient(listOf(light, violet, Color.White, blue, light), c), radius, style = Stroke(r * .015f))
+    drawArc(Color.White, 208f, 58f, false, c - Offset(radius, radius) * .94f, Size(radius * 1.88f, radius * 1.88f), alpha = .52f, style = Stroke(r * .015f))
+    return
+  }
   val ticks = if (r < 60f) 24 else 120
   repeat(ticks) { i ->
     val angle = tau * i / ticks + .12f * t

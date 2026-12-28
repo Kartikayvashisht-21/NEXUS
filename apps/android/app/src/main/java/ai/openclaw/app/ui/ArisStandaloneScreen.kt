@@ -1,6 +1,16 @@
 package ai.openclaw.app.ui
 
 import ai.openclaw.app.NodeApp
+import ai.openclaw.app.standalone.arisDisplay
+import ai.openclaw.app.standalone.arisRoute
+import ai.openclaw.app.standalone.routedAnswer
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalConfiguration
 import ai.openclaw.app.standalone.ArisChatException
 import ai.openclaw.app.standalone.ArisAction
 import ai.openclaw.app.standalone.ArisActions
@@ -102,10 +112,16 @@ internal fun ArisStandaloneScreen(onGatewayMode: () -> Unit) {
   val context = LocalContext.current
   val prefs = remember(context) { (context.applicationContext as NodeApp).prefs }
   val scope = rememberCoroutineScope()
+  var routerKey by remember { mutableStateOf(prefs.getString("aris.router").orEmpty()) }
+  var fallback by remember { mutableStateOf(prefs.getString("aris.fallback") == "true") }
+  var theme by remember { mutableStateOf(prefs.getString("aris.theme") ?: "Midnight") }
+  var orb by remember { mutableStateOf(prefs.getString("aris.orb") ?: "Liquid") }
+  var switched by remember { mutableStateOf("") }
   var key by remember { mutableStateOf(prefs.getString(keyName).orEmpty()) }
   var groqKey by remember { mutableStateOf(prefs.getString(groqKeyName).orEmpty()) }
   var provider by remember { mutableStateOf(prefs.getString(providerName) ?: "Gemini") }
-  val activeKey = if (provider == "Groq") groqKey else key
+  val keys = mapOf("Gemini" to key, "Groq" to groqKey, "OpenRouter" to routerKey)
+  val activeKey = keys[provider].orEmpty()
   var model by remember { mutableStateOf(prefs.getString(modelName) ?: ArisDirectChat.defaultModel) }
   var memory by remember { mutableStateOf(prefs.getString(memoryName).orEmpty()) }
   var skill by remember { mutableStateOf(prefs.getString(skillName).orEmpty()) }
@@ -117,7 +133,7 @@ internal fun ArisStandaloneScreen(onGatewayMode: () -> Unit) {
   var feedback by remember { mutableStateOf("") }
   var task by remember { mutableStateOf("") }
   var followups by remember { mutableStateOf(0) }
-  var research by remember { mutableStateOf(true) }
+  var research by remember { mutableStateOf(false) }
   var code by remember { mutableStateOf(false) }
   var token by remember { mutableStateOf(prefs.getString(tokenName).orEmpty()) }
   var proposed by remember { mutableStateOf<ArisAction?>(null) }
@@ -155,8 +171,10 @@ internal fun ArisStandaloneScreen(onGatewayMode: () -> Unit) {
   }
 
   suspend fun request(turns: List<ArisTurn>, prompt: String, contextMemory: String, actions: Boolean = false, research: Boolean = false, code: Boolean = false) =
-    if (provider == "Groq") ArisGroq.answer(groqKey, turns, prompt, contextMemory, actions, research, code)
-    else ArisDirectChat.answer(key, model, turns, prompt, contextMemory, actions, research, code)
+    routedAnswer(arisRoute(provider, fallback, keys, research || code), { switched = it }) { target ->
+      if (target == "Gemini") ArisDirectChat.answer(key, model, turns, prompt, contextMemory, actions, research, code)
+      else ArisGroq.answer(keys.getValue(target), turns, prompt, contextMemory, actions, research, code, router = target == "OpenRouter")
+    }
 
   fun send(message: String = draft) {
     val prompt = message.trim().take(ArisDirectChat.maxInput)
@@ -170,6 +188,7 @@ internal fun ArisStandaloneScreen(onGatewayMode: () -> Unit) {
     }
     if (activeKey.isBlank()) { voiceState.value?.stop(); settings = true; return }
     error = null
+    switched = ""
     pending = prompt
     task = prompt
     followups = 0
@@ -249,12 +268,38 @@ internal fun ArisStandaloneScreen(onGatewayMode: () -> Unit) {
     if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) voice?.start()
     else micPermission.launch(Manifest.permission.RECORD_AUDIO)
   }
+  MaterialTheme(colorScheme = arisColors(theme)) {
   Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
     Column(modifier = Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
       Row(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
+        Column(Modifier.weight(1f).padding(start = 8.dp)) {
+          Text("ARIS", style = MaterialTheme.typography.titleLarge)
+          Text(when {
+            voice?.listening == true -> "Listening…"
+            voice?.speaking == true -> "Speaking…"
+            pending != null -> "Working…"
+            voice?.active == true -> "Voice conversation"
+            switched.isNotBlank() -> "Switched to $switched"
+            else -> provider
+          }, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        TextButton(onClick = { voice?.stop(); tools = true }, enabled = pending == null && proposed == null) { Text("Tools") }
+        IconButton(onClick = { voice?.stop(); options = true }, enabled = pending == null && proposed == null) {
+          Icon(Icons.Default.MoreVert, contentDescription = "Conversation settings")
+        }
+      }
+      val keyboard = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+      val small = LocalConfiguration.current.screenHeightDp < 530
+      val diameter by animateDpAsState(
+        when {
+          keyboard || small -> 48.dp
+          voice?.active == true || history.isEmpty() -> 214.dp
+          else -> 148.dp
+        }, label = "Orb size")
+      Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         ArisIntelligenceCore(
           state = when {
             voice?.speaking == true -> ArisCoreState.Speaking
@@ -263,22 +308,11 @@ internal fun ArisStandaloneScreen(onGatewayMode: () -> Unit) {
             proposed != null -> ArisCoreState.AwaitingApproval
             else -> ArisCoreState.Ready
           },
-          modifier = Modifier.size(44.dp),
+          modifier = Modifier.size(diameter).clickable(enabled = pending == null && proposed == null, onClickLabel = "Talk or interrupt") {
+            if (voice != null && voice.speaking) voice.interrupt() else toggleTalk()
+          },
+          style = orb,
         )
-        Column(Modifier.weight(1f).padding(start = 8.dp)) {
-          Text("ARIS", style = MaterialTheme.typography.titleLarge)
-          Text(when {
-            voice?.listening == true -> "Listening…"
-            voice?.speaking == true -> "Speaking…"
-            pending != null -> "Working…"
-            voice?.active == true -> "Voice conversation"
-            else -> "Direct mode · $provider"
-          }, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        TextButton(onClick = { voice?.stop(); tools = true }, enabled = pending == null && proposed == null) { Text("Tools") }
-        IconButton(onClick = { voice?.stop(); options = true }, enabled = pending == null && proposed == null) {
-          Icon(Icons.Default.MoreVert, contentDescription = "Conversation settings")
-        }
       }
       LazyColumn(
         modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -288,9 +322,8 @@ internal fun ArisStandaloneScreen(onGatewayMode: () -> Unit) {
       ) {
         if (history.isEmpty() && pending == null) item {
           Column(Modifier.fillMaxWidth().padding(vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            ArisIntelligenceCore(ArisCoreState.Ready, Modifier.size(100.dp))
-            Text("What can I help you with?", style = MaterialTheme.typography.headlineSmall)
-            Text("Chat, research, plan or use your phone tools.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Hey Kartikay", style = MaterialTheme.typography.headlineSmall)
+            Text("Tap the orb to talk or type below.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
           }
         }
         items(history) { turn ->
@@ -302,7 +335,7 @@ internal fun ArisStandaloneScreen(onGatewayMode: () -> Unit) {
             ) {
               if (!user) Text("ARIS", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
               SelectionContainer {
-                Text(turn.text, style = MaterialTheme.typography.bodyLarge,
+                Text(if (user) turn.text else arisDisplay(turn.text), style = MaterialTheme.typography.bodyLarge,
                   color = if (user) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onBackground)
               }
             }
@@ -367,6 +400,13 @@ internal fun ArisStandaloneScreen(onGatewayMode: () -> Unit) {
     confirmButton = { TextButton(onClick = { options = false }) { Text("Done") } },
   )
   if (settings) {
+    var newRouter by remember { mutableStateOf(routerKey) }
+    var auto by remember { mutableStateOf(fallback) }
+    var newTheme by remember { mutableStateOf(theme) }
+    var newOrb by remember { mutableStateOf(orb) }
+    var eleven by remember { mutableStateOf(prefs.getString(elevenKeyName).orEmpty()) }
+    var voiceId by remember { mutableStateOf(prefs.getString(elevenVoiceName).orEmpty()) }
+    var cloudVoice by remember { mutableStateOf(prefs.getString(elevenEnabled) == "true") }
     var newKey by remember { mutableStateOf(key) }
     var newGroq by remember { mutableStateOf(groqKey) }
     var newProvider by remember { mutableStateOf(provider) }
@@ -379,11 +419,25 @@ internal fun ArisStandaloneScreen(onGatewayMode: () -> Unit) {
       title = { Text("Direct mode settings") },
       text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          Text("Keys are stored in encrypted Android preferences. Chat and relevant memory are sent only to the selected AI provider.")
-          Row {
-            TextButton(onClick = { newProvider = "Gemini" }) { Text(if (newProvider == "Gemini") "✓ Gemini" else "Gemini") }
-            TextButton(onClick = { newProvider = "Groq" }) { Text(if (newProvider == "Groq") "✓ Groq" else "Groq") }
+          Text("Appearance", style = MaterialTheme.typography.titleMedium)
+          ArisChoices(arisThemes, newTheme) { newTheme = it }
+          ArisChoices(arisOrbs, newOrb) { newOrb = it }
+          Text("Voice", style = MaterialTheme.typography.titleMedium)
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(cloudVoice, { cloudVoice = it })
+            Text("Use ElevenLabs for spoken replies")
           }
+          Text("When enabled, spoken text goes to ElevenLabs and uses your credits. Android voice handles errors and replies over 3,500 characters.")
+          OutlinedTextField(eleven, { eleven = it.take(512) }, label = { Text("ElevenLabs API key") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+          OutlinedTextField(voiceId, { voiceId = it.take(128) }, label = { Text("ElevenLabs Voice ID") }, singleLine = true)
+          Text("AI provider", style = MaterialTheme.typography.titleMedium)
+          ArisChoices(listOf("Gemini", "Groq", "OpenRouter"), newProvider) { newProvider = it }
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(auto, { auto = it })
+            Text("Automatic fallback")
+          }
+          Text("Keys are stored in encrypted preferences. On quota, timeout or temporary outage, fallback sends chat and relevant memory to the next configured provider, starting at your selection: Gemini → Groq → OpenRouter Free. OpenRouter may use different models. Web research and code testing skip OpenRouter.")
+          OutlinedTextField(newRouter, { newRouter = it.take(512) }, label = { Text("OpenRouter API key") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
           OutlinedTextField(newGroq, { newGroq = it.take(512) }, label = { Text("Groq API key") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
           Text("Groq GPT-OSS 20B: create a key at console.groq.com/keys. Free-plan quotas and research tool availability vary. No automatic paid fallback.")
           OutlinedTextField(newKey, { newKey = it.take(512) }, label = { Text("Gemini API key") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
@@ -397,9 +451,18 @@ internal fun ArisStandaloneScreen(onGatewayMode: () -> Unit) {
         }
       },
       confirmButton = {
-        TextButton(enabled = ArisDirectChat.validModel(newModel.trim()), onClick = {
-          val saved = prefs.commitSecureStrings(mapOf(keyName to newKey.trim().ifBlank { null }, groqKeyName to newGroq.trim().ifBlank { null }, providerName to newProvider, tokenName to newToken.trim().ifBlank { null }, modelName to newModel.trim(), memoryName to newMemory, skillName to newSkill))
+        TextButton(enabled = ArisDirectChat.validModel(newModel.trim()) && (!cloudVoice || (eleven.isNotBlank() && voiceId.trim().matches(Regex("[A-Za-z0-9_-]{1,128}")))), onClick = {
+          val saved = prefs.commitSecureStrings(mapOf(
+            "aris.router" to newRouter.trim().ifBlank { null }, "aris.fallback" to auto.toString(),
+            "aris.theme" to newTheme, "aris.orb" to newOrb, elevenKeyName to eleven.trim().ifBlank { null },
+            elevenVoiceName to voiceId.trim().ifBlank { null }, elevenEnabled to cloudVoice.toString(),
+            keyName to newKey.trim().ifBlank { null }, groqKeyName to newGroq.trim().ifBlank { null }, providerName to newProvider, tokenName to newToken.trim().ifBlank { null }, modelName to newModel.trim(), memoryName to newMemory, skillName to newSkill))
           if (saved) {
+            routerKey = newRouter.trim()
+            fallback = auto
+            theme = newTheme
+            orb = newOrb
+            switched = ""
             key = newKey.trim()
             groqKey = newGroq.trim()
             provider = newProvider
@@ -543,4 +606,14 @@ internal fun ArisStandaloneScreen(onGatewayMode: () -> Unit) {
     confirmButton = { TextButton(onClick = { memoryPanel = false }) { Text("Done") } },
   )
 
+  }
+}
+
+@Composable
+private fun ArisChoices(items: List<String>, selected: String, choose: (String) -> Unit) {
+  Row(Modifier.horizontalScroll(rememberScrollState())) {
+    items.forEach { name ->
+      TextButton(onClick = { choose(name) }) { Text(if (name == selected) "✓ $name" else name) }
+    }
+  }
 }

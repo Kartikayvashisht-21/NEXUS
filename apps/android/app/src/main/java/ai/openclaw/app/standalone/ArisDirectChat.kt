@@ -56,7 +56,7 @@ internal object ArisDirectChat {
     buildJsonObject {
       put("system_instruction", buildJsonObject {
         put("parts", JsonArray(listOf(part(
-          "You are ARIS, Kartikay's personal AI assistant. Be helpful, honest, and concise. " +
+          "$companionStyle " +
             "You are running in direct phone mode. You can answer and write code. " +
             "Use available functions only for actions the user actually requests. Every action requires approval; do not claim execution until a local action result confirms it. " +
             "When search is available, use it for current information; never invent sources. Ask for missing repo, branch, recipient, date or time. Current phone time: ${java.time.OffsetDateTime.now()}. " +
@@ -69,7 +69,7 @@ internal object ArisDirectChat {
       else if (code) put("tools", JsonArray(listOf(buildJsonObject { put("codeExecution", buildJsonObject {}) })))
       else if (actions) put("tools", JsonArray(listOf(buildJsonObject { put("functionDeclarations", ArisActions.declarations()) })))
       val contents = mutableListOf<ArisTurn>()
-      (boundedHistory(history).filter { it.text.isNotBlank() } + ArisTurn("user", message.take(maxInput))).forEach { turn ->
+      ( boundedHistory(arisContext(history)).filter { it.text.isNotBlank() } + ArisTurn("user", message.take(maxInput))).forEach { turn ->
         if (contents.lastOrNull()?.role == turn.role) {
           val previous = contents.removeAt(contents.lastIndex)
           contents.add(previous.copy(text = (previous.text + "\n\n" + turn.text).take(maxReply)))
@@ -145,7 +145,7 @@ internal object ArisDirectChat {
           404 -> "Model unavailable. Change the model in settings."
           429 -> "Gemini quota or rate limit reached. Try again later."
           else -> "Gemini service error (HTTP ${response.code}). Try again."
-        })
+        }, retryable = response.code in setOf(429, 502, 503, 504))
         val body = response.body
         val source = body.source()
         if (source.request(1_048_577L)) throw ArisChatException("Gemini response exceeded the size limit.")
@@ -156,4 +156,4 @@ internal object ArisDirectChat {
     }
 }
 
-internal class ArisChatException(message: String) : Exception(message)
+internal class ArisChatException(message: String, val retryable: Boolean = false) : Exception(message)
