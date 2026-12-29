@@ -71,7 +71,7 @@ private val topics = listOf(
 private val ice = Color(0xFF6CEBFF)
 private val quiet = Color(0xFF9AADCA)
 @Serializable
-internal data class ArisStory(val title: String, val link: String, val source: String, val date: String)
+internal data class ArisStory(val title: String, val link: String, val source: String, val date: String, val publishedMs: Long = 0L)
 
 internal fun arisStories(input: InputStream): List<ArisStory> {
   val parser = Xml.newPullParser()
@@ -80,7 +80,7 @@ internal fun arisStories(input: InputStream): List<ArisStory> {
   val entries = mutableListOf<ArisStory>()
   var item: MutableMap<String, String>? = null
   val tags = setOf("title", "source", "pubDate", "link")
-  while (parser.next() != XmlPullParser.END_DOCUMENT && entries.size < 8) {
+  while (entries.size < 300 && parser.next() != XmlPullParser.END_DOCUMENT) {
     val tag = parser.name ?: continue
     if (parser.eventType == XmlPullParser.START_TAG) {
       if (tag == "item") item = mutableMapOf()
@@ -93,15 +93,18 @@ internal fun arisStories(input: InputStream): List<ArisStory> {
       if (uri.scheme != "https" || uri.host != "news.google.com" || uri.userInfo != null || uri.port != -1) continue
       val source = fields["source"].orEmpty().take(55)
       val title = fields["title"].orEmpty().removeSuffix(" - $source").take(240)
-      val date = runCatching {
+      val published = runCatching {
         ZonedDateTime.parse(fields["pubDate"].orEmpty(), DateTimeFormatter.RFC_1123_DATE_TIME)
-          .withZoneSameInstant(java.time.ZoneId.of("Asia/Kolkata"))
-          .format(DateTimeFormatter.ofPattern("dd MMM · HH:mm 'IST'", Locale.ENGLISH))
-      }.getOrDefault("Date unknown")
-      if (title.isNotBlank() && entries.none { it.title == title }) entries.add(ArisStory(title, link, source, date))
+          .toInstant().toEpochMilli()
+      }.getOrDefault(0L)
+      val date = if (published == 0L) "Date unknown" else briefingTime(published)
+      if (title.isNotBlank()) entries.add(ArisStory(title, link, source, date, published))
     }
   }
-  return entries
+  return entries.sortedByDescending { it.publishedMs }
+    .distinctBy { it.title.trim().lowercase(Locale.ROOT) }
+    .distinctBy { it.link }
+    .take(8)
 }
 
 @Serializable
@@ -112,6 +115,23 @@ private val briefingJson = Json { ignoreUnknownKeys = true }
 internal fun briefingTime(timestamp: Long): String = java.time.Instant.ofEpochMilli(timestamp)
   .atZone(java.time.ZoneId.of("Asia/Kolkata")).format(DateTimeFormatter.ofPattern("dd MMM · HH:mm 'IST'", Locale.ENGLISH))
 
+internal fun briefingStatus(previous: ArisBriefingSnapshot, result: ArisBriefingSnapshot): String {
+  val checked = java.time.Instant.ofEpochMilli(result.updatedMs).atZone(java.time.ZoneId.of("Asia/Kolkata"))
+    .format(DateTimeFormatter.ofPattern("dd MMM · HH:mm:ss 'IST'", Locale.ENGLISH))
+  val titles = previous.stories.map { it.title.lowercase(Locale.ROOT) }.toSet()
+  val count = result.stories.count { it.title.lowercase(Locale.ROOT) !in titles }
+  val detail = when {
+    result.stories.isEmpty() -> "AI search briefing"
+    titles.isEmpty() -> "${result.stories.size} headlines · Newest first"
+    count == 0 -> "No new headlines"
+    count == 1 -> "1 new headline"
+    else -> "$count new headlines"
+  }
+  return "$detail · Checked $checked"
+}
+
+private class FeedHttpError(val code: Int) : java.io.IOException()
+
 private fun fetchBriefing(query: String): List<ArisStory> {
   val encoded = URLEncoder.encode(query, "UTF-8")
   val url = URI("https://news.google.com/rss/search?q=$encoded&hl=en-IN&gl=IN&ceid=IN:en").toURL()
@@ -121,9 +141,10 @@ private fun fetchBriefing(query: String): List<ArisStory> {
     connection.readTimeout = 9000
     connection.instanceFollowRedirects = false
     connection.useCaches = false
-    connection.setRequestProperty("Cache-Control", "no-cache")
+    connection.setRequestProperty("Cache-Control", "no-cache, no-store")
     connection.setRequestProperty("User-Agent", "ARIS Android news reader")
-    check(connection.responseCode == 200)
+    val code = connection.responseCode
+    if (code != 200) throw FeedHttpError(code)
     connection.inputStream.buffered().use { arisStories(it) }
   } finally {
     connection.disconnect()
@@ -148,10 +169,10 @@ private fun ArisBriefing(close: () -> Unit) {
   var topic by remember { mutableStateOf(0) }
   var refresh by remember { mutableStateOf(0) }
   val prefs = (context as NodeApp).prefs
-  var snapshot by remember { mutableStateOf(ArisBriefingSnapshot()) }
+  var snapshot by remember(topic) { mutableStateOf(ArisBriefingSnapshot()) }
   val stories = snapshot.stories
-  var status by remember { mutableStateOf("") }
-  var loading by remember { mutableStateOf(true) }
+  var status by remember(topic) { mutableStateOf("") }
+  var loading by remember(topic, refresh) { mutableStateOf(true) }
   var speaking by remember { mutableStateOf(false) }
   var voice by remember { mutableStateOf<TextToSpeech?>(null) }
   var ready by remember { mutableStateOf(false) }
@@ -183,26 +204,57 @@ private fun ArisBriefing(close: () -> Unit) {
     val cacheKey = "aris.briefing.${topic}"
     snapshot = runCatching { briefingJson.decodeFromString<ArisBriefingSnapshot>(prefs.getString(cacheKey).orEmpty()) }.getOrDefault(ArisBriefingSnapshot())
     status = "Refreshing headlines…"
+    val previous = snapshot
+    var reason = "No headlines returned"
     try {
-      val fresh = try { withContext(Dispatchers.IO) { fetchBriefing(query) } } catch (cancel: CancellationException) { throw cancel } catch (_: Exception) { emptyList() }
-      val now = System.currentTimeMillis()
-      val result = if (fresh.isNotEmpty()) ArisBriefingSnapshot(stories = fresh, updatedMs = now) else {
-        val key = prefs.getString(keyName).orEmpty()
+      val fresh = withContext(Dispatchers.IO) {
+        var entries = emptyList<ArisStory>()
+        for (term in listOf(query, query.replaceAfter("when:", "1d")).distinct()) {
+          try {
+            entries = fetchBriefing(term)
+            if (entries.isNotEmpty()) break
+          } catch (cancel: CancellationException) {
+            throw cancel
+          } catch (e: Exception) {
+            reason = when (e) {
+              is FeedHttpError -> "News feed HTTP ${e.code}"
+              is java.net.UnknownHostException -> "News server unreachable"
+              is java.net.SocketTimeoutException -> "News request timed out"
+              is java.io.IOException -> "News connection failed"
+              else -> "Unreadable news feed"
+            }
+            if (e is FeedHttpError && e.code == 429) break
+          }
+        }
+        entries
+      }
+      val result = if (fresh.isNotEmpty()) {
+        ArisBriefingSnapshot(stories = fresh, updatedMs = System.currentTimeMillis())
+      } else {
+        val provider = prefs.getString(providerName) ?: "Gemini"
+        val key = when (provider) {
+          "Gemini" -> prefs.getString(keyName)
+          "Groq" -> prefs.getString(groqKeyName)
+          else -> null
+        }.orEmpty()
+        if (key.isBlank()) error("No search provider")
+        status = "$reason · Trying $provider search…"
         val model = prefs.getString(modelName) ?: ArisDirectChat.defaultModel
         val prompt = "Find 5 current news headlines for $query, with dates, publisher names and HTTPS links. Search the web and report only sourced recent facts."
-        val answer = if (prefs.getString(providerName) == "Groq") ArisGroq.answer(prefs.getString(groqKeyName).orEmpty(), emptyList(), prompt, "", research = true)
+        val answer = if (provider == "Groq") ArisGroq.answer(key, emptyList(), prompt, "", research = true)
         else ArisDirectChat.answer(key, model, emptyList(), prompt, "", research = true)
         if (!answer.grounded) error("No verified search sources")
-        ArisBriefingSnapshot(summary = answer.text, updatedMs = now)
+        ArisBriefingSnapshot(summary = answer.text, updatedMs = System.currentTimeMillis())
       }
       snapshot = result
-      prefs.putString(cacheKey, briefingJson.encodeToString(result))
-      status = (if (result.stories.isNotEmpty()) "Google News · ${result.stories.size} headlines" else "AI search briefing") + " · Updated ${briefingTime(result.updatedMs)}"
+      status = briefingStatus(previous, result)
+      runCatching { prefs.putString(cacheKey, briefingJson.encodeToString(result)) }
+        .onFailure { status += " · Could not save offline" }
     } catch (cancel: CancellationException) {
       throw cancel
     } catch (_: Exception) {
-      status = if (snapshot.updatedMs > 0) "Refresh failed · Showing cached briefing from ${briefingTime(snapshot.updatedMs)}"
-      else "Feed unavailable. Check internet and AI research access, then refresh."
+      status = if (previous.updatedMs > 0) "$reason · Showing saved briefing from ${briefingTime(previous.updatedMs)}"
+      else "$reason · No saved briefing. Please retry."
     } finally {
       loading = false
     }
@@ -235,7 +287,7 @@ private fun ArisBriefing(close: () -> Unit) {
             if (!speaking) notice = "Speech unavailable on this device."
           }
         }) { Text(if (speaking) "Stop audio" else "Read aloud", color = if (ready && (stories.isNotEmpty() || snapshot.summary.isNotBlank())) ice else quiet) }
-        TextButton(onClick = { refresh++ }, enabled = !loading) { Text("Refresh", color = ice) }
+        TextButton(onClick = { refresh++ }, enabled = !loading) { Text(if (loading) "Checking…" else "Refresh", color = ice) }
       }
       Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         topics.forEachIndexed { index, entry ->
@@ -247,7 +299,7 @@ private fun ArisBriefing(close: () -> Unit) {
               .clickable { topic = index }.padding(horizontal = 15.dp, vertical = 10.dp))
         }
       }
-      Text(status, color = quiet, fontSize = 12.sp)
+      Text(status, color = if (loading) quiet else ice, fontSize = 13.sp)
       if (notice.isNotEmpty()) Text(notice, color = Color(0xFFFFCD84))
       if (snapshot.summary.isNotBlank()) SelectionContainer { Text(snapshot.summary, color = Color.White, fontSize = 15.sp) }
       stories.forEach { story ->
@@ -259,7 +311,7 @@ private fun ArisBriefing(close: () -> Unit) {
           Text(story.date, color = quiet, fontSize = 12.sp)
         }
       }
-      Text("A.R.I.S.   /   Kartikay Vashisht\nNews via Google News or Gemini Search", color = quiet, fontSize = 12.sp, modifier = Modifier.padding(vertical = 18.dp))
+      Text("A.R.I.S.   /   Kartikay Vashisht\nNews via Google News or AI search", color = quiet, fontSize = 12.sp, modifier = Modifier.padding(vertical = 18.dp))
     }
   }
 }

@@ -908,6 +908,22 @@ class InitialOnboardingLayoutTest {
   }
 
   @Test
+  fun briefingScansPastEightAndSortsBeforeRemovingDuplicates() {
+    fun item(title: String, id: Int, time: String) =
+      "<item><title>$title</title><link>https://news.google.com/rss/articles/$id</link><pubDate>Tue, 29 Dec 2026 $time GMT</pubDate></item>"
+    val old = (1..80).joinToString("") { item("Headline $it", it, "01:00:00") }
+    val latest = item("Headline 1", 81, "05:23:25") + item("Newest", 82, "04:00:00")
+    val stories = arisStories("<rss><channel>$old$latest</channel></rss>".byteInputStream())
+    assertEquals(8, stories.size)
+    assertTrue(stories.first().link.endsWith("/81"))
+    assertEquals("Newest", stories[1].title)
+    assertEquals(1, stories.count { it.title == "Headline 1" })
+    val saved = ArisBriefingSnapshot(stories, updatedMs = 1000L)
+    assertTrue(briefingStatus(saved, saved.copy(updatedMs = 2000L)).startsWith("No new headlines"))
+    assertTrue(briefingStatus(saved.copy(stories = stories.drop(1)), saved).startsWith("1 new headline"))
+  }
+
+  @Test
   fun briefingRestrictsArticleLinksAndRemovesDuplicates() {
     val entry = "<item><title>Hill &amp; Valley - News</title><source>News</source><link>https://news.google.com/rss/articles/1</link></item>"
     val bad = "<item><title>Unsafe</title><link>https://news.google.com.example.org/</link></item>"
